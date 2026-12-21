@@ -1,4 +1,0 @@
-<resources>
-    <string name="app_name">RiffMB</string>
-    <string name="service_desc">RiffMB membaca keyboard dan mouse fisik lalu mengubahnya menjadi sentuhan di layar untuk game. RiffMB hanya memeriksa nama aplikasi yang sedang terbuka untuk tahu kapan game dibuka, tidak membaca isi layar, dan tidak mengirim data keluar dari perangkat.</string>
-</resources>
