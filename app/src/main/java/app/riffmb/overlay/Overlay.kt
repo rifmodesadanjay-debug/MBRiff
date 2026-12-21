@@ -119,11 +119,11 @@ class Overlay(private val svc: RiffService) {
         val bp = bubbleLp ?: return
         val box = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
-            background = Ui.rect(0xF2251A42.toInt(), dp(20).toFloat(), Ui.LINE, dp(1))
+            background = Ui.rect(0xF217171B.toInt(), dp(20).toFloat(), Ui.LINE, dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(12))
             minimumWidth = dp(230)
         }
-        val head = Ui.text(svc, "RiffMB 0.7", 18f, Ui.TEXT, true)
+        val head = Ui.text(svc, "RiffMB 0.8", 18f, Ui.TEXT, true)
         box.addView(head)
 
         fun item(label: String, accent: Boolean = false, onClick: () -> Unit) {
@@ -179,7 +179,7 @@ class Overlay(private val svc: RiffService) {
         val topRow = LinearLayout(svc).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(8), dp(4), dp(8))
-            background = Ui.rect(0xE617102B.toInt(), dp(16).toFloat())
+            background = Ui.rect(0xE60B0B0D.toInt(), dp(16).toFloat())
         }
         root.addView(topRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
@@ -197,7 +197,7 @@ class Overlay(private val svc: RiffService) {
         val row = LinearLayout(svc).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
         val scroll = HorizontalScrollView(svc).apply {
             isHorizontalScrollBarEnabled = false
-            background = Ui.rect(0xE617102B.toInt(), 0f)
+            background = Ui.rect(0xE60B0B0D.toInt(), 0f)
             addView(row)
             visibility = View.GONE
         }
@@ -274,7 +274,7 @@ class Overlay(private val svc: RiffService) {
 
     private var grid: View? = null
     private var panel: View? = null
-    private val green = 0xFF173F31.toInt()
+    private val green = 0xFF7A0F1B.toInt()
 
     private fun closePopups() {
         grid?.let { editor?.removeView(it) }; grid = null
@@ -287,7 +287,7 @@ class Overlay(private val svc: RiffService) {
         if (open) return
         val box = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = Ui.rect(0xF2101815.toInt(), dp(16).toFloat())
+            background = Ui.rect(0xF20F0F11.toInt(), dp(16).toFloat())
         }
         val items = listOf<Pair<String, () -> Element>>(
             "\u2725\nJoystick" to { Element(ElType.JOY, 0.5f, 0.5f, 0.14f) },
@@ -360,7 +360,7 @@ class Overlay(private val svc: RiffService) {
             button("Pakai klik kanan") { el.mouse = 2; el.key = 0; showSettings(el); canvas?.invalidate() }
         }
         button("Selesai") { closePopups() }
-        val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20E1614.toInt()); addView(box) }
+        val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
         editor?.addView(scroll, FrameLayout.LayoutParams(min(dp(360), svc.bounds().width() * 3 / 5), -1, Gravity.END))
         panel = scroll
     }

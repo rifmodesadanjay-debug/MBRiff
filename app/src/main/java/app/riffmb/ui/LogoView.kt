@@ -9,9 +9,9 @@ import android.view.View
 /** Logo R RiffMB, digambar lewat kode supaya bisa dipakai di layar dan di ikon melayang. */
 class LogoView(ctx: Context, private val circle: Boolean = false, private val crop: Boolean = false) : View(ctx) {
 
-    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF251A42.toInt() }
-    private val pink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF4F8B.toInt() }
-    private val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFB547.toInt() }
+    private val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF17171B.toInt() }
+    private val pink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE5192E.toInt() }
+    private val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF5A66.toInt() }
 
     private val body = Path().apply {
         fillType = Path.FillType.EVEN_ODD

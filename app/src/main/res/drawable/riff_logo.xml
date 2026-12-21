@@ -4,13 +4,13 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#251A42"
+        android:fillColor="#17171B"
         android:pathData="M30,0 H78 C94,0 108,14 108,30 V78 C108,94 94,108 78,108 H30 C14,108 0,94 0,78 V30 C0,14 14,0 30,0 Z" />
     <path
-        android:fillColor="#FF4F8B"
+        android:fillColor="#E5192E"
         android:fillType="evenOdd"
         android:pathData="M36,30 H58 C69,30 76,36 76,45 C76,54 69,59 58,59 H46 V78 H36 Z M46,39 V50 H57 C62,50 66,48 66,45 C66,41 62,39 57,39 Z" />
     <path
-        android:fillColor="#FFB547"
+        android:fillColor="#FF5A66"
         android:pathData="M54,64 H66 L79,78 H67 Z" />
 </vector>

@@ -40,7 +40,11 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
     private var dy = 0f
 
     private fun side() = min(width, height).toFloat()
-    private fun radiusPx(e: Element) = if (e.type == ElType.TAP) max(e.r * side(), 20f * d) else e.r * side()
+    private fun radiusPx(e: Element) = when (e.type) {
+        ElType.TAP -> max(e.r * side(), 20f * d)
+        ElType.LOOK -> 30f * d
+        else -> e.r * side()
+    }
 
     private fun label(c: Canvas, s: String, x: Float, y: Float, size: Float) {
         txt.textSize = size
@@ -48,13 +52,13 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(0xA6100A20.toInt())
+        c.drawColor(0xA6000000.toInt())
         for (e in profile.elements) {
             val cx = e.x * width
             val cy = e.y * height
             val r = radiusPx(e)
             val sel = e === selected
-            val col = if (sel) 0xFFFFB547.toInt() else 0xFFFF4F8B.toInt()
+            val col = if (sel) 0xFFFF5A66.toInt() else 0xFFE5192E.toInt()
             stroke.color = col
             stroke.strokeWidth = (if (sel) 4f else 2.5f) * d
             fill.color = col
@@ -84,8 +88,7 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
                     fill.alpha = 25
                     c.drawCircle(cx, cy, r, fill)
                     c.drawCircle(cx, cy, r, stroke)
-                    label(c, "Kamera", cx, cy - 8f * d, 15f * d)
-                    label(c, "gerak mouse", cx, cy + 12f * d, 11f * d)
+                    label(c, "Mouse", cx, cy, 12f * d)
                 }
             }
         }

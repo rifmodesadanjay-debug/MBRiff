@@ -7,13 +7,13 @@ import android.view.Gravity
 import android.widget.TextView
 
 object Ui {
-    val BG = Color.parseColor("#17102B")
-    val SURFACE = Color.parseColor("#251A42")
-    val LINE = Color.parseColor("#3A2D5E")
-    val PINK = Color.parseColor("#FF4F8B")
-    val AMBER = Color.parseColor("#FFB547")
-    val TEXT = Color.parseColor("#F3EEFF")
-    val MUTED = Color.parseColor("#A79BC7")
+    val BG = Color.parseColor("#0B0B0D")
+    val SURFACE = Color.parseColor("#17171B")
+    val LINE = Color.parseColor("#3A1519")
+    val PINK = Color.parseColor("#E5192E")
+    val AMBER = Color.parseColor("#FF5A66")
+    val TEXT = Color.parseColor("#F5F5F5")
+    val MUTED = Color.parseColor("#9A9AA2")
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density + 0.5f).toInt()
 

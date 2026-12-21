@@ -81,16 +81,17 @@ class Profile(val elements: MutableList<Element>) {
 
         fun default() = Profile(
             mutableListOf(
-                Element(ElType.JOY, 0.15f, 0.70f, 0.14f,
+                Element(ElType.JOY, 0.15f, 0.72f, 0.14f,
                     keys = intArrayOf(KeyEvent.KEYCODE_W, KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_D)),
-                Element(ElType.LOOK, 0.72f, 0.45f, 0.20f),
-                Element(ElType.TAP, 0.88f, 0.70f, 0.055f, mouse = MotionEvent.BUTTON_PRIMARY),
-                Element(ElType.TAP, 0.80f, 0.52f, 0.045f, mouse = MotionEvent.BUTTON_SECONDARY),
-                Element(ElType.TAP, 0.92f, 0.50f, 0.045f, key = KeyEvent.KEYCODE_SPACE),
-                Element(ElType.TAP, 0.94f, 0.34f, 0.04f, key = KeyEvent.KEYCODE_C),
-                Element(ElType.TAP, 0.78f, 0.82f, 0.04f, key = KeyEvent.KEYCODE_R),
-                Element(ElType.TAP, 0.60f, 0.60f, 0.04f, key = KeyEvent.KEYCODE_E),
-                Element(ElType.TAP, 0.28f, 0.50f, 0.04f, key = KeyEvent.KEYCODE_SHIFT_LEFT),
+                Element(ElType.LOOK, 0.62f, 0.45f, 0.14f),
+                Element(ElType.TAP, 0.9f, 0.72f, 0.045f, mouse = MotionEvent.BUTTON_PRIMARY),
+                Element(ElType.TAP, 0.9f, 0.52f, 0.045f, mouse = MotionEvent.BUTTON_SECONDARY),
+                Element(ElType.TAP, 0.8f, 0.86f, 0.045f, key = KeyEvent.KEYCODE_SPACE),
+                Element(ElType.TAP, 0.72f, 0.86f, 0.045f, key = KeyEvent.KEYCODE_C),
+                Element(ElType.TAP, 0.8f, 0.68f, 0.045f, key = KeyEvent.KEYCODE_R),
+                Element(ElType.TAP, 0.9f, 0.3f, 0.045f, key = KeyEvent.KEYCODE_E),
+                Element(ElType.TAP, 0.82f, 0.3f, 0.045f, key = KeyEvent.KEYCODE_F),
+                Element(ElType.TAP, 0.15f, 0.42f, 0.045f, key = KeyEvent.KEYCODE_SHIFT_LEFT),
             )
         )
     }
