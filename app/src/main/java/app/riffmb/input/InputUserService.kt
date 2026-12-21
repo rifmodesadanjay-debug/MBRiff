@@ -33,7 +33,7 @@ class InputUserService : IInput.Stub() {
     }
 
     override fun topApp(): String {
-        val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+        val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity|ResumedActivity:'")
         return Regex(" ([A-Za-z0-9_.]+)/").find(line)?.groupValues?.get(1) ?: ""
     }
 

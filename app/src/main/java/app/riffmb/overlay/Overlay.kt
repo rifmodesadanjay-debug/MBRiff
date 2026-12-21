@@ -147,9 +147,12 @@ class Overlay(private val svc: RiffService) {
             addBtn(box, "Kursor RiffMB: " + (if (RiffState.virtualCursor) "nyala" else "mati"), false) {
                 Store.saveVirtualCursor(svc, !RiffState.virtualCursor); showMenu(true)
             }
-            addBtn(box, "Gambar kursor: " + (if (RiffState.cursorVisible) "tampil" else "sembunyi"), false) {
-                Store.saveCursorVisible(svc, !RiffState.cursorVisible); showMenu(true)
-            }
+            fun cycle(title: String, names: List<String>, i: Int, set: (Int) -> Unit) =
+                addBtn(box, "$title: ${names[i]}", false) { set((i + 1) % names.size); refreshCursor(); showMenu(true) }
+            cycle("Bentuk kursor", listOf("Panah", "Titik", "Bidik", "Sembunyi"), RiffState.cursorShape) { Store.saveMouse(svc, "cshape", it) }
+            cycle("Warna kursor", listOf("Putih", "Merah", "Hijau", "Biru", "Kuning"), RiffState.cursorColor) { Store.saveMouse(svc, "ccolor", it) }
+            val rates = listOf(0, 250, 120, 60)
+            cycle("Polling rate", listOf("Penuh", "250 Hz", "120 Hz", "60 Hz"), rates.indexOf(RiffState.rate).coerceAtLeast(0)) { Store.saveMouse(svc, "rate", rates[it]) }
             addBtn(box, "Kembali", true) { showMenu() }
         } else {
             val tiles = listOf<Pair<String, () -> Unit>>(
@@ -380,8 +383,7 @@ class Overlay(private val svc: RiffService) {
         val items = listOf<Pair<String, () -> Element>>(
             "\u2725\nJoystick" to { Element(ElType.JOY, 0.5f, 0.5f, 0.14f) },
             "\uD83D\uDDB1\nFPS Look" to { Element(ElType.LOOK, 0.5f, 0.5f, 0.20f) },
-            "\uD83D\uDC46\nSentuh" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f) },
-            "\u2328\nMengetik" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f, mode = 3) })
+            "\uD83D\uDC46\nSentuh" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f) })
         var row = LinearLayout(svc)
         items.forEachIndexed { i, item ->
             if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
@@ -441,18 +443,11 @@ class Overlay(private val svc: RiffService) {
             val now = if (el.key != 0) keyName(el.key) else if (el.mouse != 0) mouseName(el.mouse) else "belum ada"
             button((if (look) "Tombol Trigger: " else "Tombol: ") + now + "  (ASSIGN)") { closePopups(); assignKey(el) }
         } else button("Atur 4 arah") { closePopups(); assignJoy(el, 0) }
-        if (look) {
-            slider("Sensitivity Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(svc, it) }
-            slider("Sensitivity X", 0.1f, 5f, RiffState.sens) { Store.saveSens(svc, it) }
-            slider("Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(svc, it) }
-        }
         slider("Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
         if (el.type == ElType.TAP) {
             button("Mode: " + modeNames[el.mode.coerceIn(0, modeNames.size - 1)]) { el.mode = (el.mode + 1) % modeNames.size; showSettings(el) }
-            button("Pakai klik kiri") { el.mouse = 1; el.key = 0; showSettings(el); canvas?.invalidate() }
-            button("Pakai klik kanan") { el.mouse = 2; el.key = 0; showSettings(el); canvas?.invalidate() }
-            button("Pakai roda mouse atas") { el.mouse = 32; el.key = 0; showSettings(el); canvas?.invalidate() }
-            button("Pakai roda mouse bawah") { el.mouse = 64; el.key = 0; showSettings(el); canvas?.invalidate() }
+            val codes = listOf(1, 2, 32, 64)
+            button("Pasang klik / roda mouse (ganti)") { el.mouse = codes[(codes.indexOf(el.mouse) + 1) % 4]; el.key = 0; showSettings(el); canvas?.invalidate() }
         }
         button("Selesai") { closePopups() }
         val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
@@ -514,8 +509,9 @@ class Overlay(private val svc: RiffService) {
 
 /** Gambar kursor panah. Ujung panah ada di (pad, pad) = titik sentuh. */
 class CursorView(ctx: Context, val s: Float) : View(ctx) {
-    val pad = s * 0.1f
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private val shape = RiffState.cursorShape
+    val pad = if (shape == 0) s * 0.1f else s * 0.5f
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = intArrayOf(-1, 0xFFFF3040.toInt(), 0xFF30E060.toInt(), 0xFF30A0FF.toInt(), 0xFFFFD020.toInt())[RiffState.cursorColor] }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = 0xFF0B0B0D.toInt(); strokeWidth = s * 0.09f; strokeJoin = Paint.Join.ROUND
     }
@@ -527,6 +523,11 @@ class CursorView(ctx: Context, val s: Float) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         c.translate(pad, pad)
+        if (shape == 1) { c.drawCircle(0f, 0f, s * 0.22f, fill); c.drawCircle(0f, 0f, s * 0.22f, edge); return }
+        if (shape == 2) {
+            fill.strokeWidth = s * 0.08f
+            c.drawLine(-s * 0.4f, 0f, s * 0.4f, 0f, fill); c.drawLine(0f, -s * 0.4f, 0f, s * 0.4f, fill); return
+        }
         c.drawPath(arrow, fill)
         c.drawPath(arrow, edge)
         c.drawCircle(0f, 0f, s * 0.05f, tip)

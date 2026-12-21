@@ -19,7 +19,9 @@ object RiffState {
     // v2.0: kursor virtual (mirip kursor Nebula Mouse Pro)
     @Volatile var cursorOn = false          // mode kursor sedang menyala
     @Volatile var virtualCursor = true      // true: kursor RiffMB, false: kursor sistem
-    @Volatile var cursorVisible = true      // gambar kursor ditampilkan
+    @Volatile var cursorShape = 0
+    @Volatile var cursorColor = 0
+    @Volatile var rate = 0   // 0 = penuh
     @Volatile var cursorSpeed = 1.5f
     @Volatile var cursorSize = 1.0f
 

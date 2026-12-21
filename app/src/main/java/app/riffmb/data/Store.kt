@@ -61,7 +61,9 @@ object Store {
         RiffState.cursorSpeed = s.getFloat("cspeed", 1.5f)
         RiffState.cursorSize = s.getFloat("csize", 1.0f)
         RiffState.virtualCursor = s.getBoolean("vcursor", true)
-        RiffState.cursorVisible = s.getBoolean("cvisible", true)
+        RiffState.cursorShape = s.getInt("cshape", if (s.getBoolean("cvisible", true)) 0 else 3)
+        RiffState.cursorColor = s.getInt("ccolor", 0)
+        RiffState.rate = s.getInt("rate", 0)
         RiffState.toggleKey = s.getInt("k_toggle", KeyEvent.KEYCODE_F1)
         RiffState.menuKey = s.getInt("k_menu", KeyEvent.KEYCODE_F2)
         RiffState.cursorKey = s.getInt("k_cursor", KeyEvent.KEYCODE_ALT_LEFT)
@@ -98,9 +100,9 @@ object Store {
         p(c).edit().putBoolean("vcursor", on).apply()
     }
 
-    fun saveCursorVisible(c: Context, on: Boolean) {
-        RiffState.cursorVisible = on
-        p(c).edit().putBoolean("cvisible", on).apply()
+    fun saveMouse(c: Context, key: String, v: Int) {
+        p(c).edit().putInt(key, v).apply()
+        loadSens(c)
     }
 
     /** Simpan tiga pintasan dari nilai RiffState saat ini. */

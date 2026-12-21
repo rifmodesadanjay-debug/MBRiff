@@ -74,7 +74,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(3)
+            .daemon(false).processNameSuffix("input").version(4)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -86,7 +86,7 @@ class RiffService : Service() {
 
     private fun watch() = kotlin.concurrent.thread {
         while (running) {
-            Thread.sleep(1500)
+            Thread.sleep(400)
             val r = remote ?: continue
             val g = game ?: continue
             try {
@@ -268,16 +268,28 @@ class RiffService : Service() {
             type == 2 && code == 1 -> relY += value
             type == 2 && code == 8 -> { if (value != 0) onWheel(if (value > 0) 1 else -1) }
             type == 0 -> {
-                if (RiffState.active && (relX != 0 || relY != 0)) {
-                    val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
-                    if (!free) doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
-                    else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
-                }
-                relX = 0; relY = 0
+                flushMouse()
             }
             type == 1 && value != 2 && code in 272..276 -> onMouseButton(code, value)
             type == 1 && value != 2 -> ScanCodes.map[code]?.let { onKey(it, value == 1) }
         }
+    }
+
+    private var lastSend = 0L
+    private val flushLater = Runnable { flushMouse() }
+    private fun flushMouse() {
+        handler.removeCallbacks(flushLater)
+        val now = android.os.SystemClock.uptimeMillis()
+        if (RiffState.rate > 0 && now - lastSend < 1000L / RiffState.rate) {
+            handler.postDelayed(flushLater, 1000L / RiffState.rate - (now - lastSend)); return
+        }
+        lastSend = now
+        if (RiffState.active && (relX != 0 || relY != 0)) {
+                    val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
+                    if (!free) doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
+                    else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
+                }
+        relX = 0; relY = 0
     }
 
     private fun onMouseButton(code: Int, value: Int) {
@@ -418,7 +430,7 @@ class RiffService : Service() {
         scrW = b.width().toFloat()
         scrH = b.height().toFloat()
         if (curX < 0f || curY < 0f || curX > scrW || curY > scrH) { curX = scrW / 2f; curY = scrH / 2f }
-        if (RiffState.cursorVisible) ui.showCursor(curX, curY)
+        if (RiffState.cursorShape != 3) ui.showCursor(curX, curY)
     }
 
     private fun stopCursor() {

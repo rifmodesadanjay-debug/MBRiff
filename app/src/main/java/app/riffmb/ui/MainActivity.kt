@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(12), dp(20), dp(24)) }
 
         col.addView(setupCard())
-        if (RiffState.connected) col.addView(statusCard())
+        RiffState.lastError?.let { col.addView(Ui.text(this, "Pesan: $it", 12f, Ui.PINK)) }
 
         val add = Ui.pill(this, "+  Tambah game", Ui.SURFACE, Ui.TEXT).apply { setOnClickListener { pickGame() } }
         col.addView(add, LinearLayout.LayoutParams(WRAP, WRAP))
@@ -283,7 +283,7 @@ class MainActivity : Activity() {
             col.addView(row, rlp)
             i += cols
         }
-        col.addView(Ui.text(this, "Tahan kartu game untuk opsi: salin / tempel tata letak, reset, hapus.", 12f, Ui.MUTED).apply { setPadding(dp(5), dp(12), 0, 0) })
+        col.addView(Ui.text(this, "Tahan kartu game untuk opsi: bagikan / tempel tata letak, hapus.", 12f, Ui.MUTED).apply { setPadding(dp(5), dp(12), 0, 0) })
         return col
     }
 
@@ -307,27 +307,6 @@ class MainActivity : Activity() {
         step(allowed, "Izin Shizuku untuk RiffMB", "Ketuk kartu ini untuk memberi izin.")
         step(overlay, "Tampil di atas aplikasi lain", "Ketuk kartu ini untuk membuka pengaturan izin.")
         return card
-    }
-
-    private fun statusCard(): View {
-        val box = Ui.card(this)
-        fun line(k: String, v: String, ok: Boolean) {
-            box.addView(Ui.text(this, "$k: $v", 13f, if (ok) Ui.AMBER else Ui.MUTED))
-        }
-        line("Layanan", "aktif", true)
-        val g = RiffState.game
-        line("Game", if (g != null) appLabel(g) else "belum", g != null)
-        line("Mapping", if (RiffState.active) "jalan" else "jeda", RiffState.active)
-        line("Kursor", if (RiffState.cursorOn) "nyala" else "mati (tahan ${keyName(RiffState.cursorKey)} untuk menyalakan)", RiffState.cursorOn)
-        line("Ikon melayang", if (RiffState.bubble) "tampil" else "tidak tampil", RiffState.bubble)
-        RiffState.lastError?.let { box.addView(Ui.text(this, "Pesan: $it", 12f, Ui.PINK)) }
-        val off = Ui.pill(this, "Matikan RiffMB", Ui.BG, Ui.TEXT, 13f).apply {
-            setOnClickListener { stopService(Intent(this@MainActivity, RiffService::class.java)) }
-        }
-        val tlp = LinearLayout.LayoutParams(WRAP, WRAP)
-        tlp.topMargin = dp(10)
-        box.addView(off, tlp)
-        return box
     }
 
     private fun appLabel(pkg: String): String = try {
@@ -369,26 +348,14 @@ class MainActivity : Activity() {
             box.addView(Ui.pill(this, label, Ui.BG, fg, 14f).apply { setOnClickListener { d.dismiss(); action() } },
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
-        item("Salin tata letak", Ui.TEXT) { copyLayout(pkg) }
         item("Bagikan tata letak", Ui.TEXT) { shareLayout(pkg) }
         item("Tempel tata letak", Ui.TEXT) { pasteLayout(pkg) }
-        item("Reset tata letak game ini", Ui.TEXT) {
-            confirm("Reset tata letak?", "Semua tombol ${appLabel(pkg)} kembali ke bawaan (semua profil).", "Reset") {
-                Store.resetProfile(this@MainActivity, pkg); toast("Sudah direset")
-            }
-        }
         item("Hapus dari daftar", Ui.PINK) {
             confirm("Hapus ${appLabel(pkg)}?", "Game dihapus dari daftar RiffMB beserta tata letaknya. Game-nya tidak dihapus dari HP.", "Hapus") {
                 Store.removeGame(this@MainActivity, pkg); refresh()
             }
         }
         showSheet(d)
-    }
-
-    private fun copyLayout(pkg: String) {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("RiffMB layout", Store.exportProfile(this, pkg)))
-        toast("Tata letak disalin. Tempel di game lain atau kirim ke teman.")
     }
 
     private fun shareLayout(pkg: String) {
@@ -505,25 +472,6 @@ class MainActivity : Activity() {
     private fun settingsPage(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(24)) }
 
-        col.addView(section("Mouse"))
-        val mouse = Ui.card(this)
-        mouse.addView(Ui.slider(this, "Sensitivitas X", 0.1f, 5f, RiffState.sens) { Store.saveSens(this, it) })
-        mouse.addView(Ui.slider(this, "Sensitivitas Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(this, it) })
-        mouse.addView(Ui.slider(this, "Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(this, it) })
-        col.addView(mouse)
-
-        col.addView(section("Kursor"))
-        val cur = Ui.card(this)
-        cur.addView(Ui.switchRow(this, "Kursor RiffMB",
-            "Kursor sendiri yang ikut gerakan mouse. Klik kiri = sentuh, roda = geser layar. Matikan untuk memakai kursor sistem.",
-            RiffState.virtualCursor) { Store.saveVirtualCursor(this, it) })
-        cur.addView(Ui.switchRow(this, "Tampilkan gambar kursor",
-            "Matikan kalau game terasa berat. Klik tetap jalan di posisi kursor.",
-            RiffState.cursorVisible) { Store.saveCursorVisible(this, it) })
-        cur.addView(Ui.slider(this, "Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(this, it) })
-        cur.addView(Ui.slider(this, "Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(this, it) })
-        col.addView(cur)
-
         col.addView(section("Pintasan keyboard"))
         val keys = Ui.card(this)
         keys.addView(keyRow("Mulai / jeda mapping", RiffState.toggleKey) { RiffState.toggleKey = it })
@@ -534,15 +482,6 @@ class MainActivity : Activity() {
             setOnClickListener { Store.resetKeys(this@MainActivity); refresh() }
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
         col.addView(keys)
-
-        col.addView(section("Tata letak"))
-        col.addView(Ui.pill(this, "Reset semua tata letak game", Ui.SURFACE, Ui.PINK).apply {
-            setOnClickListener {
-                confirm("Reset semua tata letak?", "Semua tombol yang sudah kamu atur kembali ke bawaan.", "Reset") {
-                    Store.resetAllProfiles(this@MainActivity); toast("Sudah direset")
-                }
-            }
-        }, LinearLayout.LayoutParams(WRAP, WRAP))
 
         col.addView(Ui.text(this, "Aktivasi lewat Shizuku.\nRiffMB v${versionName()}", 12f, Ui.MUTED).apply { setPadding(0, dp(28), 0, 0); setLineSpacing(0f, 1.3f) })
         return col
@@ -617,7 +556,7 @@ class MainActivity : Activity() {
         info("Kursor",
             "Tahan $c, kamera berhenti dan kursor RiffMB muncul. Klik kiri menyentuh layar di posisi kursor, " +
             "tahan lalu geser untuk menyeret, roda mouse menggeser daftar. Lepas $c untuk kembali ke kamera. " +
-            "Atur kecepatan dan ukuran kursor di Pengaturan.")
+            "Semua setelan mouse ada di ikon R > Pengaturan Mouse.")
         info("Jenis tombol di editor",
             "Joystick: 4 tombol arah (biasanya WASD).\n" +
             "FPS Look: gerak mouse jadi geser kamera.\n" +
@@ -631,9 +570,9 @@ class MainActivity : Activity() {
             "Turbo: mengetuk berulang selama ditahan (tembak cepat).\n" +
             "Roda mouse atas/bawah juga bisa dipasang ke tombol Sentuh.")
         info("Kalau ada masalah",
-            "Game berat saat kursor tampil: matikan Tampilkan gambar kursor di Pengaturan.\n" +
+            "Game berat saat kursor tampil: pilih Bentuk kursor: Sembunyi di menu Pengaturan Mouse.\n" +
             "Mapping tidak jalan: pastikan kartu Persiapan semua centang dan Shizuku masih aktif (cek lagi setelah HP restart).\n" +
-            "Kamera terlalu cepat atau lambat: ubah Sensitivitas X dan Y.\n" +
+            "Kamera terlalu cepat atau lambat: ubah di ikon R > Pengaturan Mouse.\n" +
             "Tombol salah tempat: buka Edit keymap, seret tombol ke posisi yang benar.")
         return col
     }
