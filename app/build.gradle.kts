@@ -12,8 +12,17 @@ android {
         applicationId = "app.riffmb"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.4"
+        versionCode = 4
+        versionName = "0.5"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("riff.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {

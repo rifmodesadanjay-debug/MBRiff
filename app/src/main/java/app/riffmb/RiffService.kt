@@ -37,6 +37,7 @@ class RiffService : Service() {
     private var look: Element? = null
 
     private val dirs = BooleanArray(4)   // atas, kiri, bawah, kanan
+    private var free = false   // Alt ditahan: kursor mouse dilepas
     private var relX = 0
     private var relY = 0
     private var lookActive = false
@@ -135,6 +136,7 @@ class RiffService : Service() {
             lookActive = false
             dirs.fill(false)
             relX = 0; relY = 0
+            free = false
             engine.releaseAll()
         }
         try { remote?.grab(on) } catch (e: Exception) { }
@@ -174,11 +176,11 @@ class RiffService : Service() {
             type == 2 && code == 0 -> relX += value
             type == 2 && code == 1 -> relY += value
             type == 0 -> {
-                if (RiffState.active && (relX != 0 || relY != 0)) doLook(relX * RiffState.sens, relY * RiffState.sens)
+                if (RiffState.active && !free && (relX != 0 || relY != 0)) doLook(relX * RiffState.sens, relY * RiffState.sensY)
                 relX = 0; relY = 0
             }
             type == 1 && value != 2 && code in 272..274 -> {
-                if (!RiffState.active) return
+                if (!RiffState.active || (free && value == 1)) return
                 val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
                 for (el in mouseMap[bit].orEmpty()) {
                     val id = "e${el.id}"
@@ -201,6 +203,12 @@ class RiffService : Service() {
         if (key == toggleKey) { if (down && !editing) setActive(!RiffState.active); return }
         if (key == menuKey) { if (down && !editing) ui.toggleMenu(); return }
         if (!RiffState.active) return
+        if (key == KeyEvent.KEYCODE_ALT_LEFT) {
+            free = down
+            if (down) { engine.release(LOOK); lookActive = false }
+            try { remote?.grab(!down) } catch (e: Exception) { }
+            return
+        }
 
         val j = joy
         val idx = if (j != null) j.keys.indexOf(key) else -1

@@ -123,7 +123,7 @@ class Overlay(private val svc: RiffService) {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             minimumWidth = dp(230)
         }
-        val head = Ui.text(svc, "RiffMB 0.4", 18f, Ui.TEXT, true)
+        val head = Ui.text(svc, "RiffMB 0.5", 18f, Ui.TEXT, true)
         box.addView(head)
 
         fun item(label: String, accent: Boolean = false, onClick: () -> Unit) {
@@ -143,7 +143,7 @@ class Overlay(private val svc: RiffService) {
         }
         item("Edit tata letak") { hideMenu(); svc.openEditor() }
 
-        val sensLabel = Ui.text(svc, "Sensitivitas mouse  %.1fx".format(RiffState.sens), 14f, Ui.MUTED)
+        val sensLabel = Ui.text(svc, "Sensitivitas X  %.1fx".format(RiffState.sens), 14f, Ui.MUTED)
         val lpl = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
         lpl.topMargin = dp(14)
         box.addView(sensLabel, lpl)
@@ -154,13 +154,29 @@ class Overlay(private val svc: RiffService) {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = 0.3f + p / 10f
                     RiffState.sens = v
-                    sensLabel.text = "Sensitivitas mouse  %.1fx".format(v)
+                    sensLabel.text = "Sensitivitas X  %.1fx".format(v)
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) { Store.saveSens(svc, RiffState.sens) }
             })
         }
         box.addView(bar)
+
+        val yLabel = Ui.text(svc, "Sensitivitas Y  %.1fx".format(RiffState.sensY), 14f, Ui.MUTED)
+        box.addView(yLabel)
+        box.addView(SeekBar(svc).apply {
+            max = 27
+            progress = ((RiffState.sensY - 0.3f) * 10f).toInt().coerceIn(0, 27)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    RiffState.sensY = 0.3f + p / 10f
+                    yLabel.text = "Sensitivitas Y  %.1fx".format(RiffState.sensY)
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) { Store.saveSensY(svc, RiffState.sensY) }
+            })
+        })
+        box.addView(Ui.text(svc, "Tahan Alt kiri: lepas kursor", 12f, Ui.MUTED))
 
         item("Tutup menu") { hideMenu() }
 
