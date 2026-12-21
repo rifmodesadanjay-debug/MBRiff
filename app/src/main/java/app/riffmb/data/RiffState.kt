@@ -11,6 +11,7 @@ object RiffState {
     @Volatile var game: String? = null
     @Volatile var sens = 1.0f    // sumbu X
     @Volatile var sensY = 1.0f
+    @Volatile var accel = 0f
     @Volatile var bubble = false      // ikon melayang sedang tampil
     @Volatile var lastError: String? = null
 

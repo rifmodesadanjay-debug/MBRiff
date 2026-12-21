@@ -123,7 +123,7 @@ class Overlay(private val svc: RiffService) {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             minimumWidth = dp(230)
         }
-        val head = Ui.text(svc, "RiffMB 0.6", 18f, Ui.TEXT, true)
+        val head = Ui.text(svc, "RiffMB 0.7", 18f, Ui.TEXT, true)
         box.addView(head)
 
         fun item(label: String, accent: Boolean = false, onClick: () -> Unit) {
@@ -214,20 +214,7 @@ class Overlay(private val svc: RiffService) {
         fun top(label: String, accent: Boolean = false, onClick: () -> Unit) = addBtn(topRow, label, accent, onClick)
         fun mainBar() {
             topRow.removeAllViews()
-            top("  +  ") {
-                topRow.removeAllViews()
-                top("Tombol") { mainBar(); addElement(Element(ElType.TAP, 0.5f, 0.5f, 0.045f)) }
-                top("Joystik") { mainBar(); addElement(Element(ElType.JOY, 0.5f, 0.5f, 0.14f)) }
-                top("Kamera") { mainBar(); addElement(Element(ElType.LOOK, 0.5f, 0.5f, 0.20f)) }
-                top("Reset") {
-                    mainBar()
-                    prof.elements.clear()
-                    prof.elements.addAll(Profile.default().elements)
-                    svc.assignCb = null; setPrompt(null)
-                    cv.selected = null; rebuildSel(null); cv.invalidate()
-                }
-                top("Kembali") { mainBar() }
-            }
+            top("  +  ") { showGrid() }
             top("  \u2715  ") { svc.closeEditor(false) }
             top("  \u2713  ", true) { svc.closeEditor(true) }
         }
@@ -244,6 +231,7 @@ class Overlay(private val svc: RiffService) {
 
     fun hideEditor() {
         safeRemove(editor)
+        grid = null; panel = null
         editor = null; canvas = null; promptView = null; selScroll = null; selRow = null
     }
 
@@ -284,11 +272,104 @@ class Overlay(private val svc: RiffService) {
         }
     }
 
+    private var grid: View? = null
+    private var panel: View? = null
+    private val green = 0xFF173F31.toInt()
+
+    private fun closePopups() {
+        grid?.let { editor?.removeView(it) }; grid = null
+        panel?.let { editor?.removeView(it) }; panel = null
+    }
+
+    private fun showGrid() {
+        val open = grid != null
+        closePopups()
+        if (open) return
+        val box = LinearLayout(svc).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = Ui.rect(0xF2101815.toInt(), dp(16).toFloat())
+        }
+        val items = listOf<Pair<String, () -> Element>>(
+            "\u2725\nJoystick" to { Element(ElType.JOY, 0.5f, 0.5f, 0.14f) },
+            "\uD83D\uDDB1\nFPS Look" to { Element(ElType.LOOK, 0.5f, 0.5f, 0.20f) },
+            "\uD83D\uDC46\nSentuh" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f) },
+            "\u2328\nMengetik" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f, mode = 3) })
+        var row = LinearLayout(svc)
+        items.forEachIndexed { i, item ->
+            if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
+            val t = Ui.text(svc, item.first, 16f, Ui.TEXT, true).apply {
+                gravity = Gravity.CENTER
+                background = Ui.rect(green, dp(12).toFloat())
+                setOnClickListener { closePopups(); addElement(item.second()) }
+            }
+            row.addView(t, LinearLayout.LayoutParams(dp(104), dp(82)).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
+        }
+        editor?.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        grid = box
+    }
+
+    private fun showSettings(el: Element) {
+        closePopups()
+        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14)) }
+        fun button(label: String, onClick: () -> Unit) {
+            val t = Ui.text(svc, label, 14f, Ui.TEXT, true).apply {
+                gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = Ui.rect(green, dp(10).toFloat()); setOnClickListener { onClick() }
+            }
+            box.addView(t, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        fun slider(name: String, min: Float, max: Float, start: Float, set: (Float) -> Unit) {
+            val label = Ui.text(svc, "", 14f, Ui.TEXT, true)
+            fun show(v: Float) { label.text = "$name: %.2f".format(v) }
+            val bar = SeekBar(svc)
+            bar.max = 100
+            bar.progress = ((start - min) / (max - min) * 100).toInt()
+            show(start)
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    val v = min + (max - min) * p / 100f
+                    set(v); show(v); canvas?.invalidate()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            box.addView(label)
+            val row = LinearLayout(svc)
+            row.gravity = Gravity.CENTER_VERTICAL
+            addBtn(row, "-", false) { bar.progress -= 1 }
+            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
+            addBtn(row, "+", false) { bar.progress += 1 }
+            box.addView(row)
+        }
+        val look = el.type == ElType.LOOK
+        box.addView(Ui.text(svc, if (look) "Setelan FPS Look" else "Setelan ${el.label()}", 17f, Ui.TEXT, true))
+        if (el.type != ElType.JOY) {
+            val now = if (el.key != 0) keyName(el.key) else if (el.mouse != 0) mouseName(el.mouse) else "belum ada"
+            button((if (look) "Tombol Trigger: " else "Tombol: ") + now + "  (ASSIGN)") { closePopups(); assignKey(el) }
+        } else button("Atur 4 arah") { closePopups(); assignJoy(el, 0) }
+        if (look) {
+            slider("Sensitivity Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(svc, it) }
+            slider("Sensitivity X", 0.1f, 5f, RiffState.sens) { Store.saveSens(svc, it) }
+            slider("Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(svc, it) }
+        }
+        slider("Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
+        if (el.type == ElType.TAP) {
+            val modes = arrayOf("Tahan", "Ketuk sekali", "Buka tas/peta", "Mengetik (F1 lanjut)")
+            button("Mode: " + modes[el.mode.coerceIn(0, 3)]) { el.mode = (el.mode + 1) % 4; showSettings(el) }
+            button("Pakai klik kiri") { el.mouse = 1; el.key = 0; showSettings(el); canvas?.invalidate() }
+            button("Pakai klik kanan") { el.mouse = 2; el.key = 0; showSettings(el); canvas?.invalidate() }
+        }
+        button("Selesai") { closePopups() }
+        val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20E1614.toInt()); addView(box) }
+        editor?.addView(scroll, FrameLayout.LayoutParams(min(dp(360), svc.bounds().width() * 3 / 5), -1, Gravity.END))
+        panel = scroll
+    }
+
     private fun assignKey(el: Element) {
-        setPrompt("Tekan tombol keyboard...  (Esc batal)")
+        setPrompt("Tekan tombol keyboard / mouse samping...  (Esc batal)")
         svc.assignCb = { code ->
-            svc.profile.clearKey(code, el)
-            el.key = code; el.mouse = 0
+            if (code > 0) { svc.profile.clearKey(code, el); el.key = code; el.mouse = 0 }
+            else { el.mouse = -code; el.key = 0 }
             setPrompt(null)
             canvas?.invalidate()
             rebuildSel(el)
@@ -300,7 +381,8 @@ class Overlay(private val svc: RiffService) {
     private fun assignJoy(el: Element, i: Int) {
         if (i > 3) { setPrompt(null); rebuildSel(el); return }
         setPrompt("Tekan tombol untuk ${dirNames[i]}  (Esc batal)")
-        svc.assignCb = { code ->
+        svc.assignCb = here@{ code ->
+            if (code < 0) { assignJoy(el, i); return@here }
             svc.profile.clearKey(code, el)
             el.keys[i] = code
             canvas?.invalidate()
@@ -311,6 +393,7 @@ class Overlay(private val svc: RiffService) {
     private fun rebuildSel(el: Element?) {
         val row = selRow ?: return
         val scroll = selScroll ?: return
+        closePopups()
         row.removeAllViews()
         if (el == null) { scroll.visibility = View.GONE; return }
         scroll.visibility = View.VISIBLE
@@ -325,27 +408,7 @@ class Overlay(private val svc: RiffService) {
         val lab = Ui.text(svc, title, 15f, Ui.AMBER, true).apply { setPadding(dp(4), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL }
         row.addView(lab)
 
-        if (el.type == ElType.LOOK) {   // setingan mouse
-            fun sens(name: String, v: Float, save: (Float) -> Unit) {
-                fun step(d: Float) { save((v + d).coerceIn(0.1f, 5f)); rebuildSel(el) }
-                addBtn(row, "$name -", false) { step(-0.1f) }
-                addBtn(row, "%.1f".format(v), true) {}
-                addBtn(row, "$name +", false) { step(0.1f) }
-            }
-            sens("X", RiffState.sens) { Store.saveSens(svc, it) }
-            sens("Y", RiffState.sensY) { Store.saveSensY(svc, it) }
-        }
-        if (el.type == ElType.TAP) {
-            val modes = arrayOf("Tahan", "Ketuk sekali", "Buka tas/peta")
-            addBtn(row, "Mode: " + modes[el.mode.coerceIn(0, 2)], true) { el.mode = (el.mode + 1) % 3; rebuildSel(el) }
-            addBtn(row, "Ganti tombol", false) { assignKey(el) }
-            addBtn(row, "Klik kiri", false) { el.mouse = MotionEvent.BUTTON_PRIMARY; el.key = 0; rebuildSel(el); cv?.invalidate() }
-            addBtn(row, "Klik kanan", false) { el.mouse = MotionEvent.BUTTON_SECONDARY; el.key = 0; rebuildSel(el); cv?.invalidate() }
-            addBtn(row, "Klik tengah", false) { el.mouse = MotionEvent.BUTTON_TERTIARY; el.key = 0; rebuildSel(el); cv?.invalidate() }
-        }
-        if (el.type == ElType.JOY) addBtn(row, "Atur 4 arah", false) { assignJoy(el, 0) }
-        addBtn(row, "Kecil", false) { el.r = (el.r * 0.88f).coerceIn(0.02f, 0.4f); cv?.invalidate() }
-        addBtn(row, "Besar", false) { el.r = (el.r * 1.14f).coerceIn(0.02f, 0.4f); cv?.invalidate() }
+        addBtn(row, "\u2699 Setelan", true) { showSettings(el) }
         addBtn(row, "Hapus", false) {
             svc.profile.elements.remove(el)
             cv?.selected = null

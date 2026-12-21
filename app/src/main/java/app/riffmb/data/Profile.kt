@@ -111,5 +111,7 @@ fun mouseName(b: Int): String = when (b) {
     MotionEvent.BUTTON_PRIMARY -> "Klik kiri"
     MotionEvent.BUTTON_SECONDARY -> "Klik kanan"
     MotionEvent.BUTTON_TERTIARY -> "Klik tengah"
+    8 -> "Side 1"
+    16 -> "Side 2"
     else -> "Mouse"
 }

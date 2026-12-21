@@ -36,6 +36,7 @@ object Store {
     }
 
     fun loadSens(c: Context) {
+        RiffState.accel = p(c).getFloat("accel", 0f)
         RiffState.sens = p(c).getFloat("sens", 1.0f)
         RiffState.sensY = p(c).getFloat("sensY", RiffState.sens)
     }
@@ -48,6 +49,11 @@ object Store {
     fun saveSensY(c: Context, v: Float) {
         RiffState.sensY = v
         p(c).edit().putFloat("sensY", v).apply()
+    }
+
+    fun saveAccel(c: Context, v: Float) {
+        RiffState.accel = v
+        p(c).edit().putFloat("accel", v).apply()
     }
 
     fun bubbleX(c: Context, def: Int) = p(c).getInt("bx", def)

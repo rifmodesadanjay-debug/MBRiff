@@ -176,10 +176,19 @@ class RiffService : Service() {
             type == 2 && code == 0 -> relX += value
             type == 2 && code == 1 -> relY += value
             type == 0 -> {
-                if (RiffState.active && !free && (relX != 0 || relY != 0)) doLook(relX * RiffState.sens, relY * RiffState.sensY)
+                if (RiffState.active && !free && (relX != 0 || relY != 0)) {
+                    val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
+                    doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
+                }
                 relX = 0; relY = 0
             }
-            type == 1 && value != 2 && code in 272..274 -> {
+            type == 1 && value != 2 && code in 272..276 -> {
+                val cb = assignCb   // tombol tengah/samping bisa dipakai saat assign
+                if (cb != null && code >= 274) {
+                    if (value == 1) { assignCb = null; cb(-(1 shl (code - 272))) }
+                    return
+                }
+                if (RiffState.active && value == 1 && look?.mouse == 1 shl (code - 272)) { setFree(!free); return }
                 if (!RiffState.active || (free && value == 1)) return
                 val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
                 for (el in mouseMap[bit].orEmpty()) fire(el, value == 1)
@@ -213,6 +222,7 @@ class RiffService : Service() {
             return
         }
 
+        if (look?.key == key) { if (down) setFree(!free); return }
         val el = keyMap[key] ?: return
         fire(el, down)
     }
@@ -225,6 +235,7 @@ class RiffService : Service() {
             engine.press(id, px(el.x), py(el.y))
             handler.postDelayed({ engine.release(id) }, 50)
             if (el.mode == 2) setFree(!free)
+            if (el.mode == 3) handler.postDelayed({ setActive(false) }, 80)
         }
     }
 
