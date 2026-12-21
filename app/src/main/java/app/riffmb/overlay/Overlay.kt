@@ -538,12 +538,12 @@ class Overlay(private val svc: RiffService) {
 
 /** Gambar kursor panah. Ujung panah ada di (pad, pad) = titik sentuh. */
 class CursorView(ctx: Context, val s: Float, private val shape: Int = RiffState.cursorShape,
-                 color: Int = RiffState.cursorColor) : View(ctx) {
+                 colorIdx: Int = RiffState.cursorColor) : View(ctx) {
     companion object {
         val COLORS = intArrayOf(-1, 0xFFFF3040.toInt(), 0xFF30E060.toInt(), 0xFF30A0FF.toInt(), 0xFFFFD020.toInt())
     }
     val pad = if (shape == 0) s * 0.1f else s * 0.5f
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = COLORS[color] }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = COLORS[colorIdx] }
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE; color = 0xFF0B0B0D.toInt(); strokeWidth = s * 0.09f; strokeJoin = Paint.Join.ROUND
     }
