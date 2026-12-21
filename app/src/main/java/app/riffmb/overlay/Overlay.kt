@@ -123,7 +123,7 @@ class Overlay(private val svc: RiffService) {
             setPadding(dp(14), dp(12), dp(14), dp(12))
             minimumWidth = dp(230)
         }
-        val head = Ui.text(svc, "RiffMB 0.8", 18f, Ui.TEXT, true)
+        val head = Ui.text(svc, "RiffMB 0.9", 18f, Ui.TEXT, true)
         box.addView(head)
 
         fun item(label: String, accent: Boolean = false, onClick: () -> Unit) {
@@ -303,6 +303,12 @@ class Overlay(private val svc: RiffService) {
                 setOnClickListener { closePopups(); addElement(item.second()) }
             }
             row.addView(t, LinearLayout.LayoutParams(dp(104), dp(82)).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
+        }
+        addBtn(box, "Reset tata letak", false) {
+            closePopups()
+            svc.profile.elements.clear()
+            svc.profile.elements.addAll(Profile.default().elements)
+            canvas?.selected = null; rebuildSel(null); canvas?.invalidate()
         }
         editor?.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         grid = box

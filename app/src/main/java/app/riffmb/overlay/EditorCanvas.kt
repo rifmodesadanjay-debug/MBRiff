@@ -73,22 +73,31 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
                     label(c, l, cx, cy, if (l.length > 4) 11f * d else 15f * d)
                 }
                 ElType.JOY -> {
-                    stroke.pathEffect = dash
-                    fill.alpha = 35
+                    stroke.pathEffect = null
+                    if (!sel) stroke.color = 0xCCFFFFFF.toInt()
+                    fill.color = 0x99000000.toInt()
                     c.drawCircle(cx, cy, r, fill)
                     c.drawCircle(cx, cy, r, stroke)
-                    val o = r * 0.62f
-                    val offs = arrayOf(floatArrayOf(0f, -o), floatArrayOf(-o, 0f), floatArrayOf(0f, o), floatArrayOf(o, 0f))
-                    for (i in 0..3) label(c, keyName(e.keys[i]).take(3), cx + offs[i][0], cy + offs[i][1], 14f * d)
-                    fill.alpha = 255
-                    c.drawCircle(cx, cy, 5f * d, fill)
+                    c.drawCircle(cx, cy, r * 0.4f, stroke)
+                    val o = r * 0.7f
+                    label(c, "\u25B2", cx, cy - o, 16f * d); label(c, "\u25BC", cx, cy + o, 16f * d)
+                    label(c, "\u25C0", cx - o, cy, 16f * d); label(c, "\u25B6", cx + o, cy, 16f * d)
                 }
                 else -> {
-                    stroke.pathEffect = dash
-                    fill.alpha = 25
+                    stroke.pathEffect = null
+                    fill.color = 0x99000000.toInt()
                     c.drawCircle(cx, cy, r, fill)
                     c.drawCircle(cx, cy, r, stroke)
-                    label(c, "Mouse", cx, cy, 12f * d)
+                    label(c, "\uD83D\uDDB1", cx, cy, 20f * d)
+                    for ((side, name, v) in listOf(Triple(-1, "X", RiffState.sens), Triple(1, "Y", RiffState.sensY))) {
+                        val x = cx + side * 56f * d
+                        label(c, "\u25B2", x, cy - 34f * d, 14f * d)
+                        txt.color = 0xFFFF5A66.toInt()
+                        label(c, name, x, cy - 11f * d, 14f * d)
+                        txt.color = 0xFFFFFFFF.toInt()
+                        label(c, "%.2f".format(v), x, cy + 9f * d, 15f * d)
+                        label(c, "\u25BC", x, cy + 34f * d, 14f * d)
+                    }
                 }
             }
         }
@@ -113,9 +122,22 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
         return null
     }
 
+    /** Panah di samping ikon mouse mengubah sensitivitas. */
+    private fun stepSens(x: Float, y: Float): Boolean {
+        val look = profile.elements.firstOrNull { it.type == ElType.LOOK } ?: return false
+        val ox = x - look.x * width
+        val oy = y - look.y * height
+        if (Math.abs(Math.abs(ox) - 56f * d) > 24f * d || Math.abs(Math.abs(oy) - 34f * d) > 18f * d) return false
+        val step = if (oy < 0) 0.05f else -0.05f
+        if (ox < 0) Store.saveSens(context, (RiffState.sens + step).coerceIn(0.1f, 5f))
+        else Store.saveSensY(context, (RiffState.sensY + step).coerceIn(0.1f, 5f))
+        return true
+    }
+
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (stepSens(ev.x, ev.y)) { selected = null; onSelect(null); invalidate(); return true }
                 val h = hit(ev.x, ev.y)
                 selected = h
                 onSelect(h)
