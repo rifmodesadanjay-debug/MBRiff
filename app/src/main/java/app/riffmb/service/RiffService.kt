@@ -1,0 +1,296 @@
+package app.riffmb
+
+import android.app.*
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Rect
+import android.os.IBinder
+import rikka.shizuku.Shizuku
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
+import android.widget.Toast
+import kotlin.math.hypot
+import kotlin.math.min
+
+class RiffService : Service() {
+
+    lateinit var engine: GestureEngine
+    lateinit var ui: Overlay
+    private val handler = Handler(Looper.getMainLooper())
+
+    var profile: Profile = Profile.default()
+    var game: String? = null
+    var editing = false
+    var assignCb: ((Int) -> Unit)? = null
+    private var editBackup: String? = null
+
+    // Hasil kompilasi profil
+    private val keyMap = HashMap<Int, Element>()
+    private val mouseMap = HashMap<Int, MutableList<Element>>()
+    private var joy: Element? = null
+    private var look: Element? = null
+
+    private val dirs = BooleanArray(4)   // atas, kiri, bawah, kanan
+    private var free = false   // Alt ditahan: kursor mouse dilepas
+    private var relX = 0
+    private var relY = 0
+    private var lookActive = false
+    private var lookX = 0f
+    private var lookY = 0f
+    private val lookIdle = Runnable { engine.release(LOOK); lookActive = false }
+
+    private val toggleKey = KeyEvent.KEYCODE_F1
+    private val menuKey = KeyEvent.KEYCODE_F2
+
+    private var remote: IInput? = null
+
+    private val events = object : IEvents.Stub() {
+        override fun onEvent(type: Int, code: Int, value: Int) { handler.post { handle(type, code, value) } }
+    }
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
+            remote = IInput.Stub.asInterface(b)
+            remote?.start(events)
+            setActive(!editing)
+        }
+        override fun onServiceDisconnected(n: ComponentName?) {
+            remote = null
+            RiffState.lastError = "Koneksi Shizuku terputus"
+            stopSelf()
+        }
+    }
+    private val args by lazy {
+        Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
+            .daemon(false).processNameSuffix("input").version(1)
+    }
+
+    override fun onBind(i: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        engine = GestureEngine { remote }
+        ui = Overlay(this)
+        Store.loadSens(this)
+        if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("riff", "RiffMB", NotificationManager.IMPORTANCE_LOW))
+        startForeground(1, Notification.Builder(this, "riff").setContentTitle("RiffMB aktif")
+            .setSmallIcon(R.drawable.ic_launcher_foreground).build())
+        instance = this
+        RiffState.connected = true
+        try { Shizuku.bindUserService(args, conn) } catch (e: Exception) {
+            RiffState.lastError = "Shizuku gagal: ${e.message}"
+        }
+    }
+
+    override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
+        val pkg = i?.getStringExtra("pkg") ?: return START_NOT_STICKY
+        if (editing) closeEditor(false)
+        engine.releaseAll()
+        game = pkg
+        RiffState.game = pkg
+        profile = Store.loadProfile(this, pkg)
+        compile()
+        ui.showBubble()
+        setActive(true)
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        ui.hideAll()
+        setActive(false)
+        try { Shizuku.unbindUserService(args, conn, true) } catch (e: Exception) { }
+        instance = null
+        game = null
+        RiffState.connected = false
+        RiffState.game = null
+        RiffState.changed()
+        super.onDestroy()
+    }
+
+    private fun compile() {
+        keyMap.clear(); mouseMap.clear(); joy = null; look = null
+        for (e in profile.elements) {
+            when (e.type) {
+                ElType.TAP -> {
+                    if (e.key != 0) keyMap[e.key] = e
+                    if (e.mouse != 0) mouseMap.getOrPut(e.mouse) { mutableListOf() }.add(e)
+                }
+                ElType.JOY -> if (joy == null) joy = e
+                ElType.LOOK -> if (look == null) look = e
+            }
+        }
+    }
+
+    // ---------------- Mulai / jeda / editor ----------------
+
+    fun setActive(on: Boolean) {
+        RiffState.active = on
+        if (!on) {
+            handler.removeCallbacks(lookIdle)
+            lookActive = false
+            dirs.fill(false)
+            relX = 0; relY = 0
+            free = false
+            engine.releaseAll()
+        }
+        try { remote?.grab(on) } catch (e: Exception) { }
+        RiffState.changed()
+    }
+
+    fun openEditor() {
+        if (game == null) return
+        setActive(false)
+        editing = true
+        editBackup = profile.toJson()
+        ui.hideBubble()
+        ui.showEditor()
+    }
+
+    fun closeEditor(save: Boolean) {
+        assignCb = null
+        ui.setPrompt(null)
+        val g = game
+        if (save && g != null) {
+            Store.saveProfile(this, g, profile)
+        } else {
+            editBackup?.let { profile = Profile.fromJson(it) }
+        }
+        compile()
+        editing = false
+        ui.hideEditor()
+        ui.showBubble()
+        setActive(true)
+    }
+
+    // ---------------- Input ----------------
+
+    private fun handle(type: Int, code: Int, value: Int) {
+        if (game == null) return
+        when {
+            type == 2 && code == 0 -> relX += value
+            type == 2 && code == 1 -> relY += value
+            type == 0 -> {
+                if (RiffState.active && !free && (relX != 0 || relY != 0)) doLook(relX * RiffState.sens, relY * RiffState.sensY)
+                relX = 0; relY = 0
+            }
+            type == 1 && value != 2 && code in 272..274 -> {
+                if (!RiffState.active || (free && value == 1)) return
+                val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
+                for (el in mouseMap[bit].orEmpty()) fire(el, value == 1)
+            }
+            type == 1 && value != 2 -> ScanCodes.map[code]?.let { onKey(it, value == 1) }
+        }
+    }
+
+    private fun onKey(key: Int, down: Boolean) {
+        val cb = assignCb
+        if (cb != null && key != toggleKey) {
+            if (down) {
+                assignCb = null
+                if (key == KeyEvent.KEYCODE_ESCAPE) ui.setPrompt(null) else cb(key)
+            }
+            return
+        }
+        if (key == toggleKey) { if (down && !editing) setActive(!RiffState.active); return }
+        if (key == menuKey) { if (down && !editing) ui.toggleMenu(); return }
+        if (!RiffState.active) return
+        if (key == KeyEvent.KEYCODE_ALT_LEFT) {
+            setFree(down)
+            return
+        }
+
+        val j = joy
+        val idx = if (j != null) j.keys.indexOf(key) else -1
+        if (idx >= 0) {
+            dirs[idx] = down
+            updateJoystick()
+            return
+        }
+
+        val el = keyMap[key] ?: return
+        fire(el, down)
+    }
+
+    private fun fire(el: Element, down: Boolean) {
+        val id = "e${el.id}"
+        if (el.mode == 0) {
+            if (down) engine.press(id, px(el.x), py(el.y)) else engine.release(id)
+        } else if (down) {
+            engine.press(id, px(el.x), py(el.y))
+            handler.postDelayed({ engine.release(id) }, 50)
+            if (el.mode == 2) setFree(!free)
+        }
+    }
+
+    private fun setFree(on: Boolean) {
+        free = on
+        if (on) { engine.release(LOOK); lookActive = false }
+        try { remote?.grab(!on) } catch (e: Exception) { }
+    }
+
+    private fun updateJoystick() {
+        val j = joy ?: return
+        val vx = (if (dirs[3]) 1f else 0f) - (if (dirs[1]) 1f else 0f)
+        val vy = (if (dirs[2]) 1f else 0f) - (if (dirs[0]) 1f else 0f)
+        if (vx == 0f && vy == 0f) {
+            engine.release(JOY)
+            return
+        }
+        val len = hypot(vx, vy)
+        val r = j.r * side()
+        val cx = px(j.x)
+        val cy = py(j.y)
+        if (!engine.isHeld(JOY)) engine.press(JOY, cx, cy)
+        engine.moveTo(JOY, cx + vx / len * r, cy + vy / len * r)
+    }
+
+    private fun doLook(dx: Float, dy: Float) {
+        val l = look ?: return
+        val cx = px(l.x)
+        val cy = py(l.y)
+        val range = l.r * side()
+
+        if (!lookActive) {
+            lookX = cx; lookY = cy
+            engine.press(LOOK, cx, cy)
+            lookActive = true
+        }
+        lookX += dx
+        lookY += dy
+        if (hypot(lookX - cx, lookY - cy) > range) {
+            lookX = cx; lookY = cy
+            engine.restartAt(LOOK, cx, cy)
+        } else {
+            engine.moveTo(LOOK, lookX, lookY)
+        }
+        handler.removeCallbacks(lookIdle)
+        handler.postDelayed(lookIdle, 300)
+    }
+
+    // ---------------- Layar ----------------
+
+    @Suppress("DEPRECATION")
+    fun bounds(): Rect {
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (Build.VERSION.SDK_INT >= 30) return wm.maximumWindowMetrics.bounds
+        val p = android.graphics.Point()
+        wm.defaultDisplay.getRealSize(p)
+        return Rect(0, 0, p.x, p.y)
+    }
+
+    private fun px(f: Float) = f * bounds().width()
+    private fun py(f: Float) = f * bounds().height()
+    private fun side() = min(bounds().width(), bounds().height()).toFloat()
+
+    companion object {
+        @Volatile var instance: RiffService? = null
+        private const val JOY = "joy"
+        private const val LOOK = "look"
+    }
+}
