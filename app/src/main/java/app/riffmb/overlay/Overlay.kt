@@ -4,8 +4,10 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -118,7 +120,7 @@ class Overlay(private val svc: RiffService) {
     private fun showMenu(mouse: Boolean = false) {
         hideMenu()
         val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
-        box.addView(Ui.text(svc, "RiffMB 1.0", 20f, Ui.TEXT, true))
+        box.addView(Ui.text(svc, "RiffMB 2.0", 20f, Ui.TEXT, true))
         if (mouse) {
             fun slider(name: String, min: Float, max: Float, start: Float, save: (Float) -> Unit) {
                 val label = Ui.text(svc, "$name: %.2f".format(start), 14f, Ui.TEXT)
@@ -139,14 +141,22 @@ class Overlay(private val svc: RiffService) {
             slider("Sensitivitas X", 0.1f, 5f, RiffState.sens) { Store.saveSens(svc, it) }
             slider("Sensitivitas Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(svc, it) }
             slider("Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(svc, it) }
+            slider("Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(svc, it) }
+            slider("Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(svc, it); refreshCursor() }
+            addBtn(box, "Kursor RiffMB: " + (if (RiffState.virtualCursor) "nyala" else "mati"), false) {
+                Store.saveVirtualCursor(svc, !RiffState.virtualCursor); showMenu(true)
+            }
+            addBtn(box, "Gambar kursor: " + (if (RiffState.cursorVisible) "tampil" else "sembunyi"), false) {
+                Store.saveCursorVisible(svc, !RiffState.cursorVisible); showMenu(true)
+            }
             addBtn(box, "Kembali", true) { showMenu() }
         } else {
             val tiles = listOf<Pair<String, () -> Unit>>(
                 "\u2328\nEdit keymap" to { hideMenu(); svc.openEditor() },
                 "\u2630\nProfil ${svc.slot}" to { svc.nextProfile(); showMenu() },
                 "\uD83D\uDDB1\nPengaturan Mouse" to { showMenu(true) },
-                (if (RiffState.active) "\u23F8\nJeda (F1)" else "\u25B6\nMulai (F1)") to { svc.setActive(!RiffState.active); showMenu() },
-                "\u2715\nTutup menu" to { hideMenu() },
+                (if (RiffState.active) "\u23F8\nJeda (${keyName(RiffState.toggleKey)})" else "\u25B6\nMulai (${keyName(RiffState.toggleKey)})") to { svc.setActive(!RiffState.active); showMenu() },
+                (if (RiffState.cursorOn) "\u2316\nKursor: nyala" else "\u2316\nKursor: mati") to { hideMenu(); svc.toggleCursor() },
                 "\u23FB\nMatikan" to { svc.stopSelf() })
             var row = LinearLayout(svc)
             tiles.forEachIndexed { i, tile ->
@@ -165,6 +175,67 @@ class Overlay(private val svc: RiffService) {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
         wm.addView(panel, p)
         menu = panel
+    }
+
+    // ---------------- Kursor virtual ----------------
+
+    private var cursor: CursorView? = null
+    private var cursorLp: WindowManager.LayoutParams? = null
+    private var curPx = 0f
+    private var curPy = 0f
+    private var curQueued = false
+
+    fun showCursor(x: Float, y: Float) {
+        curPx = x; curPy = y
+        if (cursor != null) { applyCursor(); return }
+        val v = CursorView(svc, dp(26) * RiffState.cursorSize)
+        val size = (v.s + v.pad * 2).toInt()
+        val p = params(size, size,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            p.fitInsetsTypes = 0
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        p.x = (x - v.pad).toInt()
+        p.y = (y - v.pad).toInt()
+        try {
+            wm.addView(v, p)
+            cursor = v
+            cursorLp = p
+        } catch (e: Exception) {
+            RiffState.lastError = "Kursor gagal tampil: " + e.javaClass.simpleName
+        }
+    }
+
+    /** Gerakan kursor digabung per frame supaya tidak membebani layar. */
+    fun moveCursor(x: Float, y: Float) {
+        curPx = x; curPy = y
+        if (cursor == null || curQueued) return
+        curQueued = true
+        Choreographer.getInstance().postFrameCallback { curQueued = false; applyCursor() }
+    }
+
+    private fun applyCursor() {
+        val v = cursor ?: return
+        val p = cursorLp ?: return
+        p.x = (curPx - v.pad).toInt()
+        p.y = (curPy - v.pad).toInt()
+        try { wm.updateViewLayout(v, p) } catch (e: Exception) { }
+    }
+
+    fun hideCursor() {
+        safeRemove(cursor)
+        cursor = null
+        cursorLp = null
+    }
+
+    /** Ukuran kursor berubah: gambar ulang di posisi yang sama. */
+    private fun refreshCursor() {
+        if (cursor == null) return
+        val x = curPx
+        val y = curPy
+        hideCursor()
+        showCursor(x, y)
     }
 
     // ---------------- Editor ----------------
@@ -239,6 +310,7 @@ class Overlay(private val svc: RiffService) {
     fun hideAll() {
         hideEditor()
         hideBubble()
+        hideCursor()
     }
 
     fun setPrompt(s: String?) {
@@ -361,10 +433,11 @@ class Overlay(private val svc: RiffService) {
         }
         slider("Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
         if (el.type == ElType.TAP) {
-            val modes = arrayOf("Tahan", "Ketuk sekali", "Buka tas/peta", "Mengetik (F1 lanjut)")
-            button("Mode: " + modes[el.mode.coerceIn(0, 3)]) { el.mode = (el.mode + 1) % 4; showSettings(el) }
+            button("Mode: " + modeNames[el.mode.coerceIn(0, modeNames.size - 1)]) { el.mode = (el.mode + 1) % modeNames.size; showSettings(el) }
             button("Pakai klik kiri") { el.mouse = 1; el.key = 0; showSettings(el); canvas?.invalidate() }
             button("Pakai klik kanan") { el.mouse = 2; el.key = 0; showSettings(el); canvas?.invalidate() }
+            button("Pakai roda mouse atas") { el.mouse = 32; el.key = 0; showSettings(el); canvas?.invalidate() }
+            button("Pakai roda mouse bawah") { el.mouse = 64; el.key = 0; showSettings(el); canvas?.invalidate() }
         }
         button("Selesai") { closePopups() }
         val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
@@ -424,3 +497,23 @@ class Overlay(private val svc: RiffService) {
     }
 }
 
+/** Gambar kursor panah. Ujung panah ada di (pad, pad) = titik sentuh. */
+class CursorView(ctx: Context, val s: Float) : View(ctx) {
+    val pad = s * 0.1f
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE; color = 0xFF0B0B0D.toInt(); strokeWidth = s * 0.09f; strokeJoin = Paint.Join.ROUND
+    }
+    private val tip = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE5192E.toInt() }
+    private val arrow = Path().apply {
+        moveTo(0f, 0f); lineTo(0f, s * 0.80f); lineTo(s * 0.20f, s * 0.62f); lineTo(s * 0.36f, s * 0.96f)
+        lineTo(s * 0.50f, s * 0.89f); lineTo(s * 0.35f, s * 0.56f); lineTo(s * 0.62f, s * 0.56f); close()
+    }
+
+    override fun onDraw(c: Canvas) {
+        c.translate(pad, pad)
+        c.drawPath(arrow, fill)
+        c.drawPath(arrow, edge)
+        c.drawCircle(0f, 0f, s * 0.05f, tip)
+    }
+}

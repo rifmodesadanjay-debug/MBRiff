@@ -1,8 +1,9 @@
 package app.riffmb
 
 import android.content.Context
+import android.view.KeyEvent
 
-/** Penyimpanan sederhana: daftar game, profil per game, sensitivitas, posisi ikon. */
+/** Penyimpanan sederhana: daftar game, profil per game, sensitivitas, kursor, pintasan, posisi ikon. */
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("riff", Context.MODE_PRIVATE)
 
@@ -17,7 +18,8 @@ object Store {
 
     fun removeGame(c: Context, pkg: String) {
         val l = games(c).filter { it != pkg }
-        p(c).edit().putString("games", l.joinToString(",")).remove("profile_$pkg").apply()
+        p(c).edit().putString("games", l.joinToString(","))
+            .remove("profile_$pkg").remove("profile_$pkg#2").remove("profile_$pkg#3").apply()
     }
 
     fun loadProfile(c: Context, pkg: String): Profile {
@@ -35,10 +37,34 @@ object Store {
         ed.apply()
     }
 
+    /** Hapus semua profil (slot 1-3) satu game. */
+    fun resetProfile(c: Context, pkg: String) {
+        p(c).edit().remove("profile_$pkg").remove("profile_$pkg#2").remove("profile_$pkg#3").apply()
+    }
+
+    /** Tata letak profil 1 sebagai teks JSON (untuk disalin / dibagikan). */
+    fun exportProfile(c: Context, pkg: String): String = loadProfile(c, pkg).toJson()
+
+    /** Pasang tata letak dari teks JSON ke profil 1. false kalau teksnya bukan tata letak RiffMB. */
+    fun importProfile(c: Context, pkg: String, json: String): Boolean = try {
+        val prof = Profile.fromJson(json.trim())
+        if (prof.elements.isEmpty()) false else { saveProfile(c, pkg, prof); true }
+    } catch (e: Exception) { false }
+
+    // ---------------- Pengaturan global ----------------
+
     fun loadSens(c: Context) {
-        RiffState.accel = p(c).getFloat("accel", 0f)
-        RiffState.sens = p(c).getFloat("sens", 1.0f)
-        RiffState.sensY = p(c).getFloat("sensY", RiffState.sens)
+        val s = p(c)
+        RiffState.accel = s.getFloat("accel", 0f)
+        RiffState.sens = s.getFloat("sens", 1.0f)
+        RiffState.sensY = s.getFloat("sensY", RiffState.sens)
+        RiffState.cursorSpeed = s.getFloat("cspeed", 1.5f)
+        RiffState.cursorSize = s.getFloat("csize", 1.0f)
+        RiffState.virtualCursor = s.getBoolean("vcursor", true)
+        RiffState.cursorVisible = s.getBoolean("cvisible", true)
+        RiffState.toggleKey = s.getInt("k_toggle", KeyEvent.KEYCODE_F1)
+        RiffState.menuKey = s.getInt("k_menu", KeyEvent.KEYCODE_F2)
+        RiffState.cursorKey = s.getInt("k_cursor", KeyEvent.KEYCODE_ALT_LEFT)
     }
 
     fun saveSens(c: Context, v: Float) {
@@ -54,6 +80,40 @@ object Store {
     fun saveAccel(c: Context, v: Float) {
         RiffState.accel = v
         p(c).edit().putFloat("accel", v).apply()
+    }
+
+    fun saveCursorSpeed(c: Context, v: Float) {
+        RiffState.cursorSpeed = v
+        p(c).edit().putFloat("cspeed", v).apply()
+    }
+
+    fun saveCursorSize(c: Context, v: Float) {
+        RiffState.cursorSize = v
+        p(c).edit().putFloat("csize", v).apply()
+    }
+
+    fun saveVirtualCursor(c: Context, on: Boolean) {
+        RiffState.virtualCursor = on
+        p(c).edit().putBoolean("vcursor", on).apply()
+    }
+
+    fun saveCursorVisible(c: Context, on: Boolean) {
+        RiffState.cursorVisible = on
+        p(c).edit().putBoolean("cvisible", on).apply()
+    }
+
+    /** Simpan tiga pintasan dari nilai RiffState saat ini. */
+    fun saveKeys(c: Context) {
+        p(c).edit().putInt("k_toggle", RiffState.toggleKey)
+            .putInt("k_menu", RiffState.menuKey)
+            .putInt("k_cursor", RiffState.cursorKey).apply()
+    }
+
+    fun resetKeys(c: Context) {
+        RiffState.toggleKey = KeyEvent.KEYCODE_F1
+        RiffState.menuKey = KeyEvent.KEYCODE_F2
+        RiffState.cursorKey = KeyEvent.KEYCODE_ALT_LEFT
+        saveKeys(c)
     }
 
     fun bubbleX(c: Context, def: Int) = p(c).getInt("bx", def)

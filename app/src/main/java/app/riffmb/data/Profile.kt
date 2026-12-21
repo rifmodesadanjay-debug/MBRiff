@@ -21,7 +21,7 @@ class Element(
     var key: Int = 0,
     var mouse: Int = 0,
     val keys: IntArray = IntArray(4),   // atas, kiri, bawah, kanan
-    var mode: Int = 0,   // 0 tahan, 1 ketuk sekali, 2 ketuk + lepas kursor
+    var mode: Int = 0,   // 0 tahan, 1 ketuk, 2 ketuk + kursor, 3 mengetik, 4 toggle, 5 turbo
     val id: String = UUID.randomUUID().toString().substring(0, 8),
 ) {
     fun label(): String = when (type) {
@@ -114,5 +114,17 @@ fun mouseName(b: Int): String = when (b) {
     MotionEvent.BUTTON_TERTIARY -> "Klik tengah"
     8 -> "Side 1"
     16 -> "Side 2"
+    32 -> "Roda atas"
+    64 -> "Roda bawah"
     else -> "Mouse"
 }
+
+/** Mode elemen sentuh. Urutan = nilai Element.mode. */
+val modeNames = arrayOf(
+    "Tahan",
+    "Ketuk sekali",
+    "Buka tas/peta",
+    "Mengetik (jeda mapping)",
+    "Toggle (tekan = tahan)",
+    "Turbo (ketuk beruntun)",
+)

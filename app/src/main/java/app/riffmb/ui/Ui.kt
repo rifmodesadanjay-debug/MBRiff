@@ -1,14 +1,21 @@
 package app.riffmb
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 
 object Ui {
     val BG = Color.parseColor("#0B0B0D")
     val SURFACE = Color.parseColor("#17171B")
+    val TRACK = Color.parseColor("#2A2A30")
     val LINE = Color.parseColor("#3A1519")
     val PINK = Color.parseColor("#E5192E")
     val AMBER = Color.parseColor("#FF5A66")
@@ -30,6 +37,9 @@ object Ui {
             cornerRadii = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
         }
 
+    fun gradient(c1: Int, c2: Int, radius: Float = 0f): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = radius }
+
     fun text(c: Context, s: String, sp: Float, color: Int, bold: Boolean = false): TextView =
         TextView(c).apply {
             text = s
@@ -44,4 +54,64 @@ object Ui {
             setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9))
             background = rect(bg, dp(c, 20).toFloat())
         }
+
+    /** Kartu vertikal berlatar SURFACE. */
+    fun card(c: Context): LinearLayout =
+        LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12))
+            background = rect(SURFACE, dp(c, 18).toFloat())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(c, 12) }
+        }
+
+    /** Slider berlabel nilai. onChange dipanggil hanya saat pengguna menggeser. */
+    fun slider(c: Context, name: String, lo: Float, hi: Float, start: Float, onChange: (Float) -> Unit): View {
+        val box = LinearLayout(c).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(c, 6), 0, dp(c, 2))
+        }
+        val label = text(c, "", 14f, TEXT)
+        val bar = SeekBar(c)
+        fun show(v: Float) { label.text = name + ": " + "%.2f".format(v) }
+        show(start)
+        bar.max = 100
+        bar.progress = ((start - lo) / (hi - lo) * 100f).toInt().coerceIn(0, 100)
+        bar.progressTintList = ColorStateList.valueOf(PINK)
+        bar.thumbTintList = ColorStateList.valueOf(PINK)
+        bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                val v = lo + (hi - lo) * p / 100f
+                show(v)
+                if (fromUser) onChange(v)
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+        box.addView(label)
+        box.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 40)))
+        return box
+    }
+
+    /** Baris judul + keterangan + saklar. */
+    fun switchRow(c: Context, title: String, desc: String, checked: Boolean, onChange: (Boolean) -> Unit): View {
+        val row = LinearLayout(c).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(c, 8), 0, dp(c, 8))
+        }
+        val col = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(text(c, title, 15f, TEXT, true))
+        if (desc.isNotEmpty()) col.addView(text(c, desc, 12f, MUTED))
+        row.addView(col, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val sw = Switch(c)
+        sw.isChecked = checked
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        sw.thumbTintList = ColorStateList(states, intArrayOf(PINK, MUTED))
+        sw.trackTintList = ColorStateList(states, intArrayOf(LINE, TRACK))
+        sw.setOnCheckedChangeListener { _, on -> onChange(on) }
+        row.addView(sw)
+        return row
+    }
 }

@@ -10,11 +10,8 @@ import rikka.shizuku.Shizuku
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.InputDevice
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.WindowManager
-import android.widget.Toast
 import kotlin.math.hypot
 import kotlin.math.min
 
@@ -37,7 +34,7 @@ class RiffService : Service() {
     private var look: Element? = null
 
     private val dirs = BooleanArray(4)   // atas, kiri, bawah, kanan
-    private var free = false   // Alt ditahan: kursor mouse dilepas
+    private var free = false   // mode kursor: kamera berhenti, mouse jadi kursor
     private var relX = 0
     private var relY = 0
     private var lookActive = false
@@ -45,8 +42,16 @@ class RiffService : Service() {
     private var lookY = 0f
     private val lookIdle = Runnable { engine.release(LOOK); lookActive = false }
 
-    private val toggleKey = KeyEvent.KEYCODE_F1
-    private val menuKey = KeyEvent.KEYCODE_F2
+    // Kursor virtual
+    private var curX = -1f
+    private var curY = -1f
+    private var scrW = 1f
+    private var scrH = 1f
+    private var curDown = false
+    private var scrolling = false
+
+    // Mode turbo: pengulang ketukan per elemen
+    private val turbo = HashMap<String, Runnable>()
 
     private var remote: IInput? = null
 
@@ -128,7 +133,11 @@ class RiffService : Service() {
         Store.loadSens(this)
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("riff", "RiffMB", NotificationManager.IMPORTANCE_LOW))
-        startForeground(1, Notification.Builder(this, "riff").setContentTitle("RiffMB aktif")
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        startForeground(1, Notification.Builder(this, "riff")
+            .setContentTitle("RiffMB aktif")
+            .setContentText("Ketuk untuk membuka RiffMB")
+            .setContentIntent(open)
             .setSmallIcon(R.drawable.ic_launcher_foreground).build())
         instance = this
         RiffState.connected = true
@@ -189,6 +198,9 @@ class RiffService : Service() {
             dirs.fill(false)
             relX = 0; relY = 0
             free = false
+            RiffState.cursorOn = false
+            stopCursor()
+            for (k in turbo.keys.toList()) stopTurbo(k)
             engine.releaseAll()
         }
         try { remote?.grab(on) } catch (e: Exception) { }
@@ -220,6 +232,9 @@ class RiffService : Service() {
         setActive(true)
     }
 
+    /** Dipanggil dari menu ikon melayang. */
+    fun toggleCursor() { if (RiffState.active) setFree(!free) }
+
     // ---------------- Input ----------------
 
     private fun handle(type: Int, code: Int, value: Int) {
@@ -227,41 +242,62 @@ class RiffService : Service() {
         when {
             type == 2 && code == 0 -> relX += value
             type == 2 && code == 1 -> relY += value
+            type == 2 && code == 8 -> { if (value != 0) onWheel(if (value > 0) 1 else -1) }
             type == 0 -> {
-                if (RiffState.active && !free && (relX != 0 || relY != 0)) {
+                if (RiffState.active && (relX != 0 || relY != 0)) {
                     val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
-                    doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
+                    if (!free) doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
+                    else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
                 }
                 relX = 0; relY = 0
             }
-            type == 1 && value != 2 && code in 272..276 -> {
-                val cb = assignCb   // tombol tengah/samping bisa dipakai saat assign
-                if (cb != null && code >= 274) {
-                    if (value == 1) { assignCb = null; cb(-(1 shl (code - 272))) }
-                    return
-                }
-                if (RiffState.active && value == 1 && look?.mouse == 1 shl (code - 272)) { setFree(!free); return }
-                if (!RiffState.active || (free && value == 1)) return
-                val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
-                for (el in mouseMap[bit].orEmpty()) fire(el, value == 1)
-            }
+            type == 1 && value != 2 && code in 272..276 -> onMouseButton(code, value)
             type == 1 && value != 2 -> ScanCodes.map[code]?.let { onKey(it, value == 1) }
         }
     }
 
+    private fun onMouseButton(code: Int, value: Int) {
+        val cb = assignCb   // tombol tengah/samping bisa dipakai saat assign
+        if (cb != null && code >= 274) {
+            if (value == 1) { assignCb = null; cb(-(1 shl (code - 272))) }
+            return
+        }
+        val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
+        if (RiffState.active && value == 1 && look?.mouse == bit) { setFree(!free); return }
+        if (!RiffState.active) return
+        if (free && RiffState.virtualCursor) {
+            if (code == 272) cursorClick(value == 1)   // klik kiri = sentuh di kursor
+            return
+        }
+        if (free && value == 1) return
+        for (el in mouseMap[bit].orEmpty()) fire(el, value == 1)
+    }
+
+    /** Roda mouse: dir +1 = putar ke atas, -1 = ke bawah. */
+    private fun onWheel(dir: Int) {
+        val cb = assignCb
+        if (cb != null) { assignCb = null; cb(if (dir > 0) -32 else -64); return }
+        if (!RiffState.active) return
+        if (free) {
+            if (RiffState.virtualCursor) scrollAt(dir)
+            return
+        }
+        for (el in mouseMap[if (dir > 0) 32 else 64].orEmpty()) pulse(el)
+    }
+
     private fun onKey(key: Int, down: Boolean) {
         val cb = assignCb
-        if (cb != null && key != toggleKey) {
+        if (cb != null && key != RiffState.toggleKey) {
             if (down) {
                 assignCb = null
                 if (key == KeyEvent.KEYCODE_ESCAPE) ui.setPrompt(null) else cb(key)
             }
             return
         }
-        if (key == toggleKey) { if (down && !editing) setActive(!RiffState.active); return }
-        if (key == menuKey) { if (down && !editing) ui.toggleMenu(); return }
+        if (key == RiffState.toggleKey) { if (down && !editing) setActive(!RiffState.active); return }
+        if (key == RiffState.menuKey) { if (down && !editing) ui.toggleMenu(); return }
         if (!RiffState.active) return
-        if (key == KeyEvent.KEYCODE_ALT_LEFT) {
+        if (key == RiffState.cursorKey) {
             setFree(down)
             return
         }
@@ -281,20 +317,107 @@ class RiffService : Service() {
 
     private fun fire(el: Element, down: Boolean) {
         val id = "e${el.id}"
-        if (el.mode == 0) {
-            if (down) engine.press(id, px(el.x), py(el.y)) else engine.release(id)
-        } else if (down) {
-            engine.press(id, px(el.x), py(el.y))
-            handler.postDelayed({ engine.release(id) }, 50)
-            if (el.mode == 2) setFree(!free)
-            if (el.mode == 3) handler.postDelayed({ setActive(false) }, 80)
+        when (el.mode) {
+            0 -> if (down) engine.press(id, px(el.x), py(el.y)) else engine.release(id)
+            4 -> if (down) {   // toggle: tekan = tahan, tekan lagi = lepas
+                if (engine.isHeld(id)) engine.release(id) else engine.press(id, px(el.x), py(el.y))
+            }
+            5 -> if (down) startTurbo(el, id) else stopTurbo(id)
+            else -> if (down) {
+                engine.press(id, px(el.x), py(el.y))
+                handler.postDelayed({ engine.release(id) }, 50)
+                if (el.mode == 2) setFree(!free)
+                if (el.mode == 3) handler.postDelayed({ setActive(false) }, 80)
+            }
         }
     }
 
+    /** Satu ketukan singkat (untuk roda mouse yang tidak punya event lepas). */
+    private fun pulse(el: Element) {
+        val id = "e${el.id}"
+        engine.press(id, px(el.x), py(el.y))
+        handler.postDelayed({ engine.release(id) }, 50)
+    }
+
+    private fun startTurbo(el: Element, id: String) {
+        if (turbo.containsKey(id)) return
+        val r = object : Runnable {
+            override fun run() {
+                engine.press(id, px(el.x), py(el.y))
+                handler.postDelayed({ engine.release(id) }, 35)
+                handler.postDelayed(this, 80)
+            }
+        }
+        turbo[id] = r
+        handler.post(r)
+    }
+
+    private fun stopTurbo(id: String) {
+        turbo.remove(id)?.let { handler.removeCallbacks(it) }
+        engine.release(id)
+    }
+
+    // ---------------- Kursor ----------------
+
     private fun setFree(on: Boolean) {
+        if (free == on) return
         free = on
-        if (on) { engine.release(LOOK); lookActive = false }
-        try { remote?.grab(!on) } catch (e: Exception) { }
+        RiffState.cursorOn = on
+        if (on) {
+            engine.release(LOOK); lookActive = false
+            if (RiffState.virtualCursor) startCursor()
+        } else {
+            stopCursor()
+        }
+        // Kursor RiffMB: mouse tetap ditangkap supaya kursor sistem diam.
+        try { remote?.grab(RiffState.virtualCursor || !on) } catch (e: Exception) { }
+        RiffState.changed()
+    }
+
+    private fun startCursor() {
+        val b = bounds()
+        scrW = b.width().toFloat()
+        scrH = b.height().toFloat()
+        if (curX < 0f || curY < 0f || curX > scrW || curY > scrH) { curX = scrW / 2f; curY = scrH / 2f }
+        if (RiffState.cursorVisible) ui.showCursor(curX, curY)
+    }
+
+    private fun stopCursor() {
+        if (curDown) { curDown = false; engine.release(CUR) }
+        ui.hideCursor()
+    }
+
+    private fun moveCursor(dx: Float, dy: Float) {
+        curX = (curX + dx).coerceIn(0f, scrW - 1f)
+        curY = (curY + dy).coerceIn(0f, scrH - 1f)
+        ui.moveCursor(curX, curY)
+        if (curDown) engine.moveTo(CUR, curX, curY)
+    }
+
+    private fun cursorClick(down: Boolean) {
+        if (down) {
+            if (!curDown) { curDown = true; engine.press(CUR, curX, curY) }
+        } else if (curDown) {
+            curDown = false
+            engine.release(CUR)
+        }
+    }
+
+    /** Roda mouse saat mode kursor = geser jari singkat di posisi kursor. */
+    private fun scrollAt(dir: Int) {
+        if (scrolling) return
+        scrolling = true
+        val id = "scroll"
+        val x = curX
+        val y0 = curY
+        val dist = 0.12f * min(scrW, scrH)
+        engine.press(id, x, y0)
+        for (i in 1..5) {
+            handler.postDelayed({
+                engine.moveTo(id, x, (y0 + dir * dist * i / 5f).coerceIn(0f, scrH - 1f))
+            }, 16L * i)
+        }
+        handler.postDelayed({ engine.release(id); scrolling = false }, 16L * 6 + 20)
     }
 
     private fun updateJoystick() {
@@ -355,5 +478,6 @@ class RiffService : Service() {
         @Volatile var instance: RiffService? = null
         private const val JOY = "joy"
         private const val LOOK = "look"
+        private const val CUR = "cursor"
     }
 }
