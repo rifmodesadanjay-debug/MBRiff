@@ -275,15 +275,18 @@ class RiffService : Service() {
         }
     }
 
-    private var lastSend = 0L
-    private val flushLater = Runnable { flushMouse() }
+    // Ukur polling rate mouse: hitung laporan gerak per 100 ms, simpan yang tertinggi
+    private var winStart = 0L
+    private var winCount = 0
     private fun flushMouse() {
-        handler.removeCallbacks(flushLater)
-        val now = android.os.SystemClock.uptimeMillis()
-        if (RiffState.rate > 0 && now - lastSend < 1000L / RiffState.rate) {
-            handler.postDelayed(flushLater, 1000L / RiffState.rate - (now - lastSend)); return
+        if (relX != 0 || relY != 0) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - winStart >= 100) {
+                RiffState.rate = maxOf(RiffState.rate, winCount * 10)
+                winStart = now; winCount = 0
+            }
+            winCount++
         }
-        lastSend = now
         if (RiffState.active && (relX != 0 || relY != 0)) {
                     val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
                     if (!free) doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
