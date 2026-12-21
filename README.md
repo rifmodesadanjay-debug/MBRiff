@@ -1,15 +1,30 @@
-# RiffMB v2.0
+# RiffMB v2.1
 Main game Android pakai keyboard dan mouse fisik (butuh Shizuku).
 
-1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact.
+1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v2.1.apk`).
 2. Pasang Shizuku, jalankan lewat Debugging nirkabel.
 3. Buka RiffMB, ketuk kartu Persiapan sampai semua centang (izin Shizuku dan overlay).
-4. Tambah game, Mulai game. F1 mulai/jeda, F2 menu, tahan Alt kiri untuk kursor (semua bisa diganti di Pengaturan).
+4. Tambah game, Mulai game. F1 mulai/jeda, F2 menu, F3 ganti profil, tahan Alt kiri untuk kursor (semua bisa diganti di Pengaturan).
 
-## Baru di 2.0
-- Kursor RiffMB: kursor sendiri, klik kiri = sentuh, seret, roda mouse = geser layar. Kecepatan, ukuran, dan tampil/sembunyi bisa diatur.
-- Pintasan F1 / F2 / kursor bisa diganti.
-- Mode tombol baru: Toggle dan Turbo. Roda mouse atas/bawah bisa dipasang ke tombol.
-- Salin / tempel tata letak antar game atau antar teman.
-- Beranda baru: kartu Persiapan, pencarian game dengan ikon, tab Panduan.
-- Menu melayang: tombol Kursor dan slider kecepatan/ukuran kursor.
+## Baru di 2.1
+- Pintasan ganti profil 1/2/3 (F3) dengan keterangan "Profil N" di layar.
+- Notifikasi RiffMB punya tombol Matikan.
+- Bagikan tata letak lewat aplikasi apa pun (selain salin / tempel).
+- Beranda: gradasi merah RiffMB, label versi, keadaan kosong dengan logo, ikon tema untuk Android 13+.
+- Tombol keyboard baru bisa dipasang: F11, F12, tanda baca, Home/End/PageUp/PageDown, Insert, Delete, Win.
+- Aplikasi lebih ringan: pustaka Compose yang tidak dipakai dibuang.
+
+## Perbaikan bug di 2.1
+- Proses shell di layanan Shizuku tidak lagi bocor (pemeriksaan game di depan jalan tiap 1,5 detik, versi lama tidak menutup pipa/proses).
+- F1/F2/F3 di aplikasi lain tidak lagi memicu RiffMB saat game tidak di depan.
+- Ketukan beruntun pada tombol yang sama tidak lagi melepas sentuhan terlalu cepat (mode Ketuk dan Turbo).
+- Tombol pintasan tidak bisa dipasang ke tombol keymap (sebelumnya diam-diam tidak berfungsi).
+- Menu dan editor tidak membuat layanan crash kalau izin overlay dicabut; editor tidak lagi macet.
+- Layar berputar saat kursor nyala: batas kursor ikut diperbarui.
+- Layanan tidak menganggur kalau dimulai tanpa game.
+- Impor tata letak divalidasi (posisi, ukuran, mode, jenis elemen).
+- Jendela kursor dan ikon dibuat agak transparan (alpha 0,8) agar sentuhan di bawahnya tidak diblokir Android 12+.
+
+## Catatan jujur
+- Versi 2.1 belum diuji di perangkat dan belum dibuild di lingkungan penyusunnya (tidak ada Android SDK). Build lewat GitHub Actions; kalau ada galat kompilasi, kirim lognya.
+- Penangkapan mouse (EVIOCGRAB) memakai fungsi tersembunyi Android; di sebagian ROM tidak berfungsi, mapping tetap jalan tetapi kursor sistem ikut bergerak.

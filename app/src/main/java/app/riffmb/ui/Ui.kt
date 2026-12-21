@@ -19,6 +19,7 @@ object Ui {
     val LINE = Color.parseColor("#3A1519")
     val PINK = Color.parseColor("#E5192E")
     val AMBER = Color.parseColor("#FF5A66")
+    val EMBER = Color.parseColor("#FF3B4E")
     val TEXT = Color.parseColor("#F5F5F5")
     val MUTED = Color.parseColor("#9A9AA2")
 
@@ -36,6 +37,10 @@ object Ui {
             setColor(color)
             cornerRadii = floatArrayOf(tl, tl, tr, tr, br, br, bl, bl)
         }
+
+    /** Warna utama RiffMB: gradasi merah tua ke ember. Dipakai tombol aksi dan tab aktif. */
+    fun accent(radius: Float): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(PINK, EMBER)).apply { cornerRadius = radius }
 
     fun gradient(c1: Int, c2: Int, radius: Float = 0f): GradientDrawable =
         GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(c1, c2)).apply { cornerRadius = radius }

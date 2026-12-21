@@ -41,11 +41,11 @@ class Element(
             val arr = o.optJSONArray("keys")
             return Element(
                 type = o.getString("type"),
-                x = o.getDouble("x").toFloat(),
-                y = o.getDouble("y").toFloat(),
-                r = o.getDouble("r").toFloat(),
+                x = o.getDouble("x").toFloat().coerceIn(0f, 1f),
+                y = o.getDouble("y").toFloat().coerceIn(0f, 1f),
+                r = o.getDouble("r").toFloat().coerceIn(0.02f, 0.4f),
                 key = o.optInt("key", 0),
-                mode = o.optInt("mode", 0),
+                mode = o.optInt("mode", 0).coerceIn(0, modeNames.size - 1),
                 mouse = o.optInt("mouse", 0),
                 keys = IntArray(4) { arr?.optInt(it, 0) ?: 0 },
                 id = o.optString("id", UUID.randomUUID().toString().substring(0, 8)),
@@ -75,7 +75,11 @@ class Profile(val elements: MutableList<Element>) {
         fun fromJson(s: String): Profile {
             val a = JSONObject(s).getJSONArray("elements")
             val list = mutableListOf<Element>()
-            for (i in 0 until a.length()) list.add(Element.fromJson(a.getJSONObject(i)))
+            for (i in 0 until a.length()) {
+                val el = Element.fromJson(a.getJSONObject(i))
+                if (el.type != ElType.TAP && el.type != ElType.JOY && el.type != ElType.LOOK) continue
+                list.add(el)
+            }
             return Profile(list)
         }
 

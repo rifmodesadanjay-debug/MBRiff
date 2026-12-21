@@ -61,8 +61,10 @@ class RiffService : Service() {
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
             remote = IInput.Stub.asInterface(b)
-            remote?.start(events)
-            setActive(!editing)
+            try { remote?.start(events) } catch (e: Exception) {
+                RiffState.lastError = "Layanan input gagal mulai: ${e.message}"
+            }
+            setActive(!editing && !hidden)
         }
         override fun onServiceDisconnected(n: ComponentName?) {
             remote = null
@@ -72,7 +74,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(2)
+            .daemon(false).processNameSuffix("input").version(3)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -114,6 +116,15 @@ class RiffService : Service() {
 
     override fun onTaskRemoved(rootIntent: Intent?) { stopSelf() }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val b = bounds()
+        scrW = b.width().toFloat()
+        scrH = b.height().toFloat()
+        if (curX >= 0f) curX = curX.coerceIn(0f, scrW - 1f)
+        if (curY >= 0f) curY = curY.coerceIn(0f, scrH - 1f)
+    }
+
     private fun key() = if (slot == 1) "$game" else "$game#$slot"
 
     fun nextProfile() {
@@ -122,6 +133,7 @@ class RiffService : Service() {
         profile = Store.loadProfile(this, key())
         compile()
         setActive(true)
+        android.widget.Toast.makeText(this, "Profil $slot", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -134,10 +146,14 @@ class RiffService : Service() {
         if (Build.VERSION.SDK_INT >= 26) getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("riff", "RiffMB", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val off = PendingIntent.getService(this, 1,
+            Intent(this, RiffService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         startForeground(1, Notification.Builder(this, "riff")
             .setContentTitle("RiffMB aktif")
             .setContentText("Ketuk untuk membuka RiffMB")
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_launcher_foreground), "Matikan", off).build())
             .setSmallIcon(R.drawable.ic_launcher_foreground).build())
         instance = this
         RiffState.connected = true
@@ -148,7 +164,12 @@ class RiffService : Service() {
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
-        val pkg = i?.getStringExtra("pkg") ?: return START_NOT_STICKY
+        if (i?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
+        val pkg = i?.getStringExtra("pkg")
+        if (pkg == null) {
+            if (game == null) stopSelf()   // tidak ada game: jangan biarkan layanan menganggur
+            return START_NOT_STICKY
+        }
         if (editing) closeEditor(false)
         engine.releaseAll()
         game = pkg
@@ -201,6 +222,8 @@ class RiffService : Service() {
             RiffState.cursorOn = false
             stopCursor()
             for (k in turbo.keys.toList()) stopTurbo(k)
+            for (r in releases.values) handler.removeCallbacks(r)
+            releases.clear()
             engine.releaseAll()
         }
         try { remote?.grab(on) } catch (e: Exception) { }
@@ -214,6 +237,7 @@ class RiffService : Service() {
         editBackup = profile.toJson()
         ui.hideBubble()
         ui.showEditor()
+        if (!ui.hasEditor()) closeEditor(false)   // izin overlay dicabut / jendela gagal
     }
 
     fun closeEditor(save: Boolean) {
@@ -286,9 +310,14 @@ class RiffService : Service() {
     }
 
     private fun onKey(key: Int, down: Boolean) {
+        if (hidden) return   // game tidak di depan: F1/F2 di aplikasi lain tidak boleh memicu RiffMB
         val cb = assignCb
         if (cb != null && key != RiffState.toggleKey) {
             if (down) {
+                if (key == RiffState.menuKey || key == RiffState.cursorKey || key == RiffState.profileKey) {
+                    ui.setPrompt("Tombol itu dipakai pintasan. Pilih tombol lain.  (Esc batal)")
+                    return
+                }
                 assignCb = null
                 if (key == KeyEvent.KEYCODE_ESCAPE) ui.setPrompt(null) else cb(key)
             }
@@ -296,6 +325,7 @@ class RiffService : Service() {
         }
         if (key == RiffState.toggleKey) { if (down && !editing) setActive(!RiffState.active); return }
         if (key == RiffState.menuKey) { if (down && !editing) ui.toggleMenu(); return }
+        if (key == RiffState.profileKey) { if (down && !editing && RiffState.active) nextProfile(); return }
         if (!RiffState.active) return
         if (key == RiffState.cursorKey) {
             setFree(down)
@@ -325,7 +355,7 @@ class RiffService : Service() {
             5 -> if (down) startTurbo(el, id) else stopTurbo(id)
             else -> if (down) {
                 engine.press(id, px(el.x), py(el.y))
-                handler.postDelayed({ engine.release(id) }, 50)
+                releaseLater(id, 50)
                 if (el.mode == 2) setFree(!free)
                 if (el.mode == 3) handler.postDelayed({ setActive(false) }, 80)
             }
@@ -336,7 +366,16 @@ class RiffService : Service() {
     private fun pulse(el: Element) {
         val id = "e${el.id}"
         engine.press(id, px(el.x), py(el.y))
-        handler.postDelayed({ engine.release(id) }, 50)
+        releaseLater(id, 50)
+    }
+
+    /** Lepas sentuhan setelah jeda; ketukan berikutnya pada tombol yang sama mengganti jadwal lama. */
+    private val releases = HashMap<String, Runnable>()
+    private fun releaseLater(id: String, ms: Long) {
+        releases.remove(id)?.let { handler.removeCallbacks(it) }
+        val r = Runnable { releases.remove(id); engine.release(id) }
+        releases[id] = r
+        handler.postDelayed(r, ms)
     }
 
     private fun startTurbo(el: Element, id: String) {
@@ -344,7 +383,7 @@ class RiffService : Service() {
         val r = object : Runnable {
             override fun run() {
                 engine.press(id, px(el.x), py(el.y))
-                handler.postDelayed({ engine.release(id) }, 35)
+                releaseLater(id, 35)
                 handler.postDelayed(this, 80)
             }
         }
@@ -479,5 +518,6 @@ class RiffService : Service() {
         private const val JOY = "joy"
         private const val LOOK = "look"
         private const val CUR = "cursor"
+        const val ACTION_STOP = "app.riffmb.STOP"
     }
 }

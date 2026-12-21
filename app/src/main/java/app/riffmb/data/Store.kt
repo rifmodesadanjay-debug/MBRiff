@@ -65,6 +65,7 @@ object Store {
         RiffState.toggleKey = s.getInt("k_toggle", KeyEvent.KEYCODE_F1)
         RiffState.menuKey = s.getInt("k_menu", KeyEvent.KEYCODE_F2)
         RiffState.cursorKey = s.getInt("k_cursor", KeyEvent.KEYCODE_ALT_LEFT)
+        RiffState.profileKey = s.getInt("k_profile", KeyEvent.KEYCODE_F3)
     }
 
     fun saveSens(c: Context, v: Float) {
@@ -106,15 +107,20 @@ object Store {
     fun saveKeys(c: Context) {
         p(c).edit().putInt("k_toggle", RiffState.toggleKey)
             .putInt("k_menu", RiffState.menuKey)
-            .putInt("k_cursor", RiffState.cursorKey).apply()
+            .putInt("k_cursor", RiffState.cursorKey)
+            .putInt("k_profile", RiffState.profileKey).apply()
     }
 
     fun resetKeys(c: Context) {
         RiffState.toggleKey = KeyEvent.KEYCODE_F1
         RiffState.menuKey = KeyEvent.KEYCODE_F2
         RiffState.cursorKey = KeyEvent.KEYCODE_ALT_LEFT
+        RiffState.profileKey = KeyEvent.KEYCODE_F3
         saveKeys(c)
     }
+
+    fun askedNotif(c: Context) = p(c).getBoolean("asked_notif", false)
+    fun setAskedNotif(c: Context) { p(c).edit().putBoolean("asked_notif", true).apply() }
 
     fun bubbleX(c: Context, def: Int) = p(c).getInt("bx", def)
     fun bubbleY(c: Context, def: Int) = p(c).getInt("by", def)

@@ -2,6 +2,7 @@ package app.riffmb
 
 import rikka.shizuku.Shizuku
 
+import android.Manifest
 import android.app.Activity
 import android.app.Dialog
 import android.content.ClipData
@@ -13,6 +14,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.text.Editable
@@ -54,7 +56,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         Store.loadSens(this)
         render()
+        if (Build.VERSION.SDK_INT >= 33 && !Store.askedNotif(this) &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            Store.setAskedNotif(this)
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+        }
     }
+
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (e: Exception) { "" }
 
     override fun onResume() {
         super.onResume()
@@ -137,7 +148,13 @@ class MainActivity : Activity() {
         val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         brand.addView(LogoView(this), LinearLayout.LayoutParams(dp(46), dp(46)))
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
-        names.addView(Ui.text(this, "RiffMB", 26f, Ui.TEXT, true).apply { letterSpacing = -0.03f })
+        val title = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        title.addView(Ui.text(this, "RiffMB", 26f, Ui.TEXT, true).apply { letterSpacing = -0.03f })
+        title.addView(Ui.text(this, "v" + versionName(), 11f, Ui.AMBER, true).apply {
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            background = Ui.rect(Ui.LINE, dp(10).toFloat())
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(8) })
+        names.addView(title)
         names.addView(Ui.text(this, "Main game pakai keyboard dan mouse", 12f, Ui.MUTED))
         brand.addView(names)
         box.addView(brand, if (wide) LinearLayout.LayoutParams(0, WRAP, 1f) else LinearLayout.LayoutParams(WRAP, WRAP))
@@ -171,7 +188,7 @@ class MainActivity : Activity() {
             val t = Ui.text(this, label, 15f, if (sel) Ui.BG else Ui.MUTED, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(18), 0, dp(18))
-                setBackgroundColor(if (sel) Ui.PINK else Ui.SURFACE)
+                background = if (sel) Ui.accent(0f) else Ui.rect(Ui.SURFACE, 0f)
                 setOnClickListener {
                     scroller?.let { scrolls[tab] = it.scrollY }
                     tab = idx
@@ -180,9 +197,9 @@ class MainActivity : Activity() {
             }
             row.addView(t, LinearLayout.LayoutParams(0, WRAP, 1f))
         }
-        tabBtn("Game", 0)
-        tabBtn("Pengaturan", 1)
-        tabBtn("Panduan", 2)
+        tabBtn("\u25B6  Game", 0)
+        tabBtn("\u2699  Pengaturan", 1)
+        tabBtn("?  Panduan", 2)
         return row
     }
 
@@ -242,9 +259,11 @@ class MainActivity : Activity() {
 
         val games = Store.games(this)
         if (games.isEmpty()) {
-            val lp = LinearLayout.LayoutParams(WRAP, WRAP)
-            lp.topMargin = dp(36)
-            col.addView(Ui.text(this, "Belum ada game.\nKetuk Tambah game, pilih game yang mau dimainkan dengan keyboard dan mouse.", 14f, Ui.MUTED), lp)
+            val empty = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+            empty.addView(LogoView(this).apply { alpha = 0.55f }, LinearLayout.LayoutParams(dp(84), dp(84)))
+            empty.addView(Ui.text(this, "Belum ada game", 17f, Ui.TEXT, true).apply { setPadding(0, dp(14), 0, dp(4)) })
+            empty.addView(Ui.text(this, "Ketuk Tambah game, pilih game yang mau dimainkan dengan keyboard dan mouse.", 13f, Ui.MUTED).apply { gravity = Gravity.CENTER })
+            col.addView(empty, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(40) })
             return col
         }
 
@@ -336,7 +355,7 @@ class MainActivity : Activity() {
         val go = Ui.text(this, "Mulai game", 14f, Ui.BG, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(12), 0, dp(12))
-            background = Ui.corners(Ui.PINK, 0f, 0f, dp(24).toFloat(), dp(6).toFloat())
+            background = Ui.accent(0f).apply { cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, dp(24).toFloat(), dp(24).toFloat(), dp(6).toFloat(), dp(6).toFloat()) }
         }
         card.addView(go, LinearLayout.LayoutParams(MATCH, WRAP))
         return card
@@ -351,6 +370,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) })
         }
         item("Salin tata letak", Ui.TEXT) { copyLayout(pkg) }
+        item("Bagikan tata letak", Ui.TEXT) { shareLayout(pkg) }
         item("Tempel tata letak", Ui.TEXT) { pasteLayout(pkg) }
         item("Reset tata letak game ini", Ui.TEXT) {
             confirm("Reset tata letak?", "Semua tombol ${appLabel(pkg)} kembali ke bawaan (semua profil).", "Reset") {
@@ -369,6 +389,14 @@ class MainActivity : Activity() {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("RiffMB layout", Store.exportProfile(this, pkg)))
         toast("Tata letak disalin. Tempel di game lain atau kirim ke teman.")
+    }
+
+    private fun shareLayout(pkg: String) {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+            .putExtra(Intent.EXTRA_SUBJECT, "Tata letak RiffMB - " + appLabel(pkg))
+            .putExtra(Intent.EXTRA_TEXT, Store.exportProfile(this, pkg))
+        try { startActivity(Intent.createChooser(send, "Bagikan tata letak")) }
+        catch (e: Exception) { toast("Tidak ada aplikasi untuk berbagi") }
     }
 
     private fun pasteLayout(pkg: String) {
@@ -501,6 +529,7 @@ class MainActivity : Activity() {
         keys.addView(keyRow("Mulai / jeda mapping", RiffState.toggleKey) { RiffState.toggleKey = it })
         keys.addView(keyRow("Buka menu RiffMB", RiffState.menuKey) { RiffState.menuKey = it })
         keys.addView(keyRow("Kursor (tahan)", RiffState.cursorKey) { RiffState.cursorKey = it })
+        keys.addView(keyRow("Ganti profil 1/2/3", RiffState.profileKey) { RiffState.profileKey = it })
         keys.addView(Ui.pill(this, "Kembalikan pintasan bawaan", Ui.BG, Ui.TEXT, 13f).apply {
             setOnClickListener { Store.resetKeys(this@MainActivity); refresh() }
         }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
@@ -515,7 +544,7 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(WRAP, WRAP))
 
-        col.addView(Ui.text(this, "Aktivasi lewat Shizuku.\nRiffMB v${packageManager.getPackageInfo(packageName, 0).versionName}", 12f, Ui.MUTED).apply { setPadding(0, dp(28), 0, 0); setLineSpacing(0f, 1.3f) })
+        col.addView(Ui.text(this, "Aktivasi lewat Shizuku.\nRiffMB v${versionName()}", 12f, Ui.MUTED).apply { setPadding(0, dp(28), 0, 0); setLineSpacing(0f, 1.3f) })
         return col
     }
 
@@ -530,7 +559,7 @@ class MainActivity : Activity() {
         row.addView(Ui.pill(this, keyName(code), Ui.BG, Ui.AMBER, 13f).apply {
             setOnClickListener {
                 captureKey(title) { k ->
-                    val taken = listOf(RiffState.toggleKey, RiffState.menuKey, RiffState.cursorKey)
+                    val taken = listOf(RiffState.toggleKey, RiffState.menuKey, RiffState.cursorKey, RiffState.profileKey)
                     if (k != code && k in taken) toast("Tombol itu sudah dipakai pintasan lain")
                     else { set(k); Store.saveKeys(this@MainActivity); refresh() }
                 }
@@ -566,6 +595,7 @@ class MainActivity : Activity() {
         val t = keyName(RiffState.toggleKey)
         val m = keyName(RiffState.menuKey)
         val c = keyName(RiffState.cursorKey)
+        val pf = keyName(RiffState.profileKey)
 
         fun info(title: String, body: String) {
             val card = Ui.card(this)
@@ -581,8 +611,9 @@ class MainActivity : Activity() {
             "4. Tambah game, ketuk Mulai game.\n" +
             "5. Ketuk ikon R melayang atau tekan $m untuk menu dan Edit keymap.")
         info("Pintasan saat main",
-            "$t  mulai / jeda mapping\n$m  buka menu RiffMB\n$c (tahan)  nyalakan kursor\n" +
-            "Ikon R: ketuk untuk menu, seret untuk pindah.")
+            "$t  mulai / jeda mapping\n$m  buka menu RiffMB\n$c (tahan)  nyalakan kursor\n$pf  ganti profil 1/2/3\n" +
+            "Ikon R: ketuk untuk menu, seret untuk pindah.\n" +
+            "Notifikasi RiffMB punya tombol Matikan.")
         info("Kursor",
             "Tahan $c, kamera berhenti dan kursor RiffMB muncul. Klik kiri menyentuh layar di posisi kursor, " +
             "tahan lalu geser untuk menyeret, roda mouse menggeser daftar. Lepas $c untuk kembali ke kamera. " +

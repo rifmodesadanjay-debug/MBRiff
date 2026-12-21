@@ -63,6 +63,7 @@ class Overlay(private val svc: RiffService) {
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.y = dp(4)
         v.setOnTouchListener(DragListener(p, v))
+        p.alpha = 0.8f   // Android 12+: jendela overlay lebih pekat dari 0.8 membuat sentuhan di bawahnya diblokir
         try {
             wm.addView(v, p)
             bubble = v
@@ -173,8 +174,13 @@ class Overlay(private val svc: RiffService) {
         panel.setOnTouchListener { _, ev -> if (ev.action == MotionEvent.ACTION_OUTSIDE) hideMenu(); false }
         val p = params(min(dp(320), svc.bounds().width() * 3 / 4), WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
-        wm.addView(panel, p)
-        menu = panel
+        try {
+            wm.addView(panel, p)
+            menu = panel
+        } catch (e: Exception) {
+            RiffState.lastError = "Menu gagal tampil: " + e.javaClass.simpleName
+            RiffState.changed()
+        }
     }
 
     // ---------------- Kursor virtual ----------------
@@ -198,6 +204,7 @@ class Overlay(private val svc: RiffService) {
         }
         p.x = (x - v.pad).toInt()
         p.y = (y - v.pad).toInt()
+        p.alpha = 0.8f
         try {
             wm.addView(v, p)
             cursor = v
@@ -298,8 +305,16 @@ class Overlay(private val svc: RiffService) {
             full.fitInsetsTypes = 0
             full.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        wm.addView(root, full)
+        try {
+            wm.addView(root, full)
+        } catch (e: Exception) {
+            RiffState.lastError = "Editor gagal tampil: " + e.javaClass.simpleName
+            editor = null; canvas = null; promptView = null; selScroll = null; selRow = null
+            RiffState.changed()
+        }
     }
+
+    fun hasEditor() = editor != null
 
     fun hideEditor() {
         safeRemove(editor)

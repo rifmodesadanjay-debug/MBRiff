@@ -27,6 +27,7 @@ object RiffState {
     @Volatile var toggleKey = KeyEvent.KEYCODE_F1        // mulai / jeda
     @Volatile var menuKey = KeyEvent.KEYCODE_F2          // buka menu
     @Volatile var cursorKey = KeyEvent.KEYCODE_ALT_LEFT  // tahan = kursor
+    @Volatile var profileKey = KeyEvent.KEYCODE_F3       // ganti profil 1/2/3
 
     val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val h = Handler(Looper.getMainLooper())

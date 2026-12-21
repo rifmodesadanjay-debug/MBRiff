@@ -12,5 +12,17 @@ object ScanCodes {
             97 to "CTRL_RIGHT", 100 to "ALT_RIGHT", 103 to "DPAD_UP", 105 to "DPAD_LEFT", 106 to "DPAD_RIGHT",
             108 to "DPAD_DOWN").forEach { put(it.first, KeyEvent.keyCodeFromString("KEYCODE_" + it.second)) }
         for (i in 1..10) put(58 + i, KeyEvent.KEYCODE_F1 + i - 1)
+        listOf(
+            12 to KeyEvent.KEYCODE_MINUS, 13 to KeyEvent.KEYCODE_EQUALS,
+            26 to KeyEvent.KEYCODE_LEFT_BRACKET, 27 to KeyEvent.KEYCODE_RIGHT_BRACKET,
+            39 to KeyEvent.KEYCODE_SEMICOLON, 40 to KeyEvent.KEYCODE_APOSTROPHE,
+            43 to KeyEvent.KEYCODE_BACKSLASH, 51 to KeyEvent.KEYCODE_COMMA,
+            52 to KeyEvent.KEYCODE_PERIOD, 53 to KeyEvent.KEYCODE_SLASH,
+            87 to KeyEvent.KEYCODE_F11, 88 to KeyEvent.KEYCODE_F12,
+            102 to KeyEvent.KEYCODE_MOVE_HOME, 104 to KeyEvent.KEYCODE_PAGE_UP,
+            107 to KeyEvent.KEYCODE_MOVE_END, 109 to KeyEvent.KEYCODE_PAGE_DOWN,
+            110 to KeyEvent.KEYCODE_INSERT, 111 to KeyEvent.KEYCODE_FORWARD_DEL,
+            125 to KeyEvent.KEYCODE_META_LEFT, 126 to KeyEvent.KEYCODE_META_RIGHT,
+        ).forEach { put(it.first, it.second) }
     }
 }

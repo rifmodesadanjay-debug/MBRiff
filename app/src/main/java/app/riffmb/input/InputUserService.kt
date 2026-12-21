@@ -16,9 +16,21 @@ class InputUserService : IInput.Stub() {
     @Volatile private var wantGrab = false
     private var started = false
 
-    private fun sh(cmd: String): String = try {
-        Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd)).inputStream.bufferedReader().use { it.readText().trim() }
-    } catch (e: Exception) { "" }
+    /** Jalankan perintah shell dan pastikan semua pipa + proses ditutup (versi lama membocorkan file descriptor). */
+    private fun sh(cmd: String): String {
+        var p: Process? = null
+        return try {
+            p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+            p.outputStream.close()
+            val out = p.inputStream.bufferedReader().use { it.readText().trim() }
+            p.waitFor()
+            out
+        } catch (e: Exception) {
+            ""
+        } finally {
+            try { p?.destroy() } catch (e: Exception) { }
+        }
+    }
 
     override fun topApp(): String {
         val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
