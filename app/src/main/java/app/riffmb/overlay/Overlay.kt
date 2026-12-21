@@ -115,55 +115,56 @@ class Overlay(private val svc: RiffService) {
         menu = null
     }
 
-    private fun showMenu() {
-        val bp = bubbleLp ?: return
-        val box = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.rect(0xF217171B.toInt(), dp(20).toFloat(), Ui.LINE, dp(1))
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            minimumWidth = dp(230)
-        }
-        val head = Ui.text(svc, "RiffMB 0.9", 18f, Ui.TEXT, true)
-        box.addView(head)
-
-        fun item(label: String, accent: Boolean = false, onClick: () -> Unit) {
-            val t = Ui.text(svc, label, 15f, if (accent) Ui.BG else Ui.TEXT, accent).apply {
-                setPadding(dp(12), dp(11), dp(12), dp(11))
-                background = Ui.rect(if (accent) Ui.PINK else Ui.BG, dp(12).toFloat())
-                setOnClickListener { onClick() }
+    private fun showMenu(mouse: Boolean = false) {
+        hideMenu()
+        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        box.addView(Ui.text(svc, "RiffMB 1.0", 20f, Ui.TEXT, true))
+        if (mouse) {
+            fun slider(name: String, min: Float, max: Float, start: Float, save: (Float) -> Unit) {
+                val label = Ui.text(svc, "$name: %.2f".format(start), 14f, Ui.TEXT)
+                box.addView(label)
+                box.addView(SeekBar(svc).apply {
+                    this.max = 100
+                    progress = ((start - min) / (max - min) * 100).toInt()
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                            val v = min + (max - min) * p / 100f
+                            save(v); label.text = "$name: %.2f".format(v)
+                        }
+                        override fun onStartTrackingTouch(s: SeekBar?) {}
+                        override fun onStopTrackingTouch(s: SeekBar?) {}
+                    })
+                }, LinearLayout.LayoutParams(-1, dp(44)))
             }
-            val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            lp.topMargin = dp(8)
-            box.addView(t, lp)
+            slider("Sensitivitas X", 0.1f, 5f, RiffState.sens) { Store.saveSens(svc, it) }
+            slider("Sensitivitas Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(svc, it) }
+            slider("Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(svc, it) }
+            addBtn(box, "Kembali", true) { showMenu() }
+        } else {
+            val tiles = listOf<Pair<String, () -> Unit>>(
+                "\u2328\nEdit keymap" to { hideMenu(); svc.openEditor() },
+                "\u2630\nProfil ${svc.slot}" to { svc.nextProfile(); showMenu() },
+                "\uD83D\uDDB1\nPengaturan Mouse" to { showMenu(true) },
+                (if (RiffState.active) "\u23F8\nJeda (F1)" else "\u25B6\nMulai (F1)") to { svc.setActive(!RiffState.active); showMenu() },
+                "\u2715\nTutup menu" to { hideMenu() },
+                "\u23FB\nMatikan" to { svc.stopSelf() })
+            var row = LinearLayout(svc)
+            tiles.forEachIndexed { i, tile ->
+                if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
+                val t = Ui.text(svc, tile.first, 14f, Ui.TEXT).apply {
+                    gravity = Gravity.CENTER
+                    background = Ui.rect(Ui.SURFACE, dp(4).toFloat(), Ui.LINE, dp(2))
+                    setOnClickListener { tile.second() }
+                }
+                row.addView(t, LinearLayout.LayoutParams(0, dp(96), 1f).apply { setMargins(dp(6), dp(8), dp(6), 0) })
+            }
         }
-
-        val on = RiffState.active
-        item(if (on) "Jeda mapping  (F1)" else "Mulai mapping  (F1)", accent = !on) {
-            svc.setActive(!RiffState.active); hideMenu()
-        }
-        item("Edit tata letak") { hideMenu(); svc.openEditor() }
-
-        item("Tutup menu") { hideMenu() }
-
-        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        box.measure(unspec, unspec)
-        val s = svc.bounds()
-        val bs = dp(46)
-        val left = (s.width() - bs) / 2 + bp.x
-        var x = left + bs + dp(8)
-        if (x + box.measuredWidth > s.width()) x = left - box.measuredWidth - dp(8)
-        var y = bp.y
-        if (y + box.measuredHeight > s.height()) y = s.height() - box.measuredHeight - dp(8)
-
-        val p = params(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-        )
-        p.x = max(0, x)
-        p.y = max(0, y)
-        box.setOnTouchListener { _, ev -> if (ev.action == MotionEvent.ACTION_OUTSIDE) hideMenu(); false }
-        wm.addView(box, p)
-        menu = box
+        val panel = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
+        panel.setOnTouchListener { _, ev -> if (ev.action == MotionEvent.ACTION_OUTSIDE) hideMenu(); false }
+        val p = params(min(dp(320), svc.bounds().width() * 3 / 4), WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
+        wm.addView(panel, p)
+        menu = panel
     }
 
     // ---------------- Editor ----------------

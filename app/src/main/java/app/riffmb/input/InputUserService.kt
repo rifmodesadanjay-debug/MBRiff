@@ -16,6 +16,17 @@ class InputUserService : IInput.Stub() {
     @Volatile private var wantGrab = false
     private var started = false
 
+    private fun sh(cmd: String): String = try {
+        Runtime.getRuntime().exec(arrayOf("sh", "-c", cmd)).inputStream.bufferedReader().use { it.readText().trim() }
+    } catch (e: Exception) { "" }
+
+    override fun topApp(): String {
+        val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+        return Regex(" ([A-Za-z0-9_.]+)/").find(line)?.groupValues?.get(1) ?: ""
+    }
+
+    override fun alive(pkg: String): Boolean = sh("pidof " + pkg.filter { it.isLetterOrDigit() || it in "._" }).isNotEmpty()
+
     override fun destroy() { exitProcess(0) }
     override fun grab(on: Boolean) { wantGrab = on }
 

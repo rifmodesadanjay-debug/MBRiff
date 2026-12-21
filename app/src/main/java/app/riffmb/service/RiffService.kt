@@ -67,7 +67,56 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(1)
+            .daemon(false).processNameSuffix("input").version(2)
+    }
+
+    // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
+    var slot = 1
+    private var hidden = false
+    private var resume = true
+    private var seen = false
+    @Volatile private var running = true
+
+    private fun watch() = kotlin.concurrent.thread {
+        while (running) {
+            Thread.sleep(1500)
+            val r = remote ?: continue
+            val g = game ?: continue
+            try {
+                val top = r.topApp()
+                val alive = r.alive(g)
+                handler.post { if (running && g == game) onTop(top, alive) }
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun onTop(top: String, alive: Boolean) {
+        if (alive) seen = true
+        else if (seen && top != game) { stopSelf(); return }
+        if (top.isEmpty()) return
+        if (top != game && !hidden) {
+            if (editing) closeEditor(false)
+            resume = RiffState.active
+            hidden = true
+            setActive(false)
+            ui.hideAll()
+        } else if (top == game && hidden) {
+            hidden = false
+            ui.showBubble()
+            setActive(resume)
+        }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) { stopSelf() }
+
+    private fun key() = if (slot == 1) "$game" else "$game#$slot"
+
+    fun nextProfile() {
+        slot = slot % 3 + 1
+        setActive(false)
+        profile = Store.loadProfile(this, key())
+        compile()
+        setActive(true)
     }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -83,6 +132,7 @@ class RiffService : Service() {
             .setSmallIcon(R.drawable.ic_launcher_foreground).build())
         instance = this
         RiffState.connected = true
+        watch()
         try { Shizuku.bindUserService(args, conn) } catch (e: Exception) {
             RiffState.lastError = "Shizuku gagal: ${e.message}"
         }
@@ -94,6 +144,7 @@ class RiffService : Service() {
         engine.releaseAll()
         game = pkg
         RiffState.game = pkg
+        slot = 1; hidden = false; seen = false
         profile = Store.loadProfile(this, pkg)
         compile()
         ui.showBubble()
@@ -102,6 +153,7 @@ class RiffService : Service() {
     }
 
     override fun onDestroy() {
+        running = false
         ui.hideAll()
         setActive(false)
         try { Shizuku.unbindUserService(args, conn, true) } catch (e: Exception) { }
@@ -157,7 +209,7 @@ class RiffService : Service() {
         ui.setPrompt(null)
         val g = game
         if (save && g != null) {
-            Store.saveProfile(this, g, profile)
+            Store.saveProfile(this, key(), profile)
         } else {
             editBackup?.let { profile = Profile.fromJson(it) }
         }
