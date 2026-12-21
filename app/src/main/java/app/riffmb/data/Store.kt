@@ -120,6 +120,9 @@ object Store {
         saveKeys(c)
     }
 
+    fun labels(c: Context) = p(c).getBoolean("labels", false)
+    fun setLabels(c: Context, on: Boolean) { p(c).edit().putBoolean("labels", on).apply() }
+
     fun askedNotif(c: Context) = p(c).getBoolean("asked_notif", false)
     fun setAskedNotif(c: Context) { p(c).edit().putBoolean("asked_notif", true).apply() }
 

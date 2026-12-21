@@ -123,6 +123,7 @@ class RiffService : Service() {
         scrH = b.height().toFloat()
         if (curX >= 0f) curX = curX.coerceIn(0f, scrW - 1f)
         if (curY >= 0f) curY = curY.coerceIn(0f, scrH - 1f)
+        if (!editing && !hidden && game != null) ui.refreshLabels()
     }
 
     private fun key() = if (slot == 1) "$game" else "$game#$slot"
@@ -132,6 +133,7 @@ class RiffService : Service() {
         setActive(false)
         profile = Store.loadProfile(this, key())
         compile()
+        ui.refreshLabels()
         setActive(true)
         android.widget.Toast.makeText(this, "Profil $slot", android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -288,8 +290,8 @@ class RiffService : Service() {
             winCount++
         }
         if (RiffState.active && (relX != 0 || relY != 0)) {
-                    val g = 1f + RiffState.accel * hypot(relX.toFloat(), relY.toFloat()) / 500f
-                    if (!free) doLook(relX * RiffState.sens * g, relY * RiffState.sensY * g)
+                    val g = 1f + (if (free) 0f else look?.ac ?: 0f) * hypot(relX.toFloat(), relY.toFloat()) / 500f
+                    if (!free) doLook(relX * (look?.sx ?: 1f) * g, relY * (look?.sy ?: 1f) * g)
                     else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
                 }
         relX = 0; relY = 0

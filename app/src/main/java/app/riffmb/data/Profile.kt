@@ -24,6 +24,10 @@ class Element(
     var mode: Int = 0,   // 0 tahan, 1 ketuk, 2 ketuk + kursor, 3 mengetik, 4 toggle, 5 turbo
     val id: String = UUID.randomUUID().toString().substring(0, 8),
 ) {
+    var sx = RiffState.sens
+    var sy = RiffState.sensY
+    var ac = RiffState.accel
+
     fun label(): String = when (type) {
         ElType.JOY -> if (keys.all { it != 0 }) keys.joinToString("") { keyName(it).take(1) } else "Joystik"
         ElType.LOOK -> "Kamera"
@@ -33,13 +37,14 @@ class Element(
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("type", type)
         .put("x", x.toDouble()).put("y", y.toDouble()).put("r", r.toDouble())
+        .put("sx", sx.toDouble()).put("sy", sy.toDouble()).put("ac", ac.toDouble())
         .put("mode", mode).put("key", key).put("mouse", mouse)
         .put("keys", JSONArray(keys.toList()))
 
     companion object {
         fun fromJson(o: JSONObject): Element {
             val arr = o.optJSONArray("keys")
-            return Element(
+            val el = Element(
                 type = o.getString("type"),
                 x = o.getDouble("x").toFloat().coerceIn(0f, 1f),
                 y = o.getDouble("y").toFloat().coerceIn(0f, 1f),
@@ -50,6 +55,10 @@ class Element(
                 keys = IntArray(4) { arr?.optInt(it, 0) ?: 0 },
                 id = o.optString("id", UUID.randomUUID().toString().substring(0, 8)),
             )
+            el.sx = o.optDouble("sx", el.sx.toDouble()).toFloat()
+            el.sy = o.optDouble("sy", el.sy.toDouble()).toFloat()
+            el.ac = o.optDouble("ac", el.ac.toDouble()).toFloat()
+            return el
         }
     }
 }

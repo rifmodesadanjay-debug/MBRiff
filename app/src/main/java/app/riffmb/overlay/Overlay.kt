@@ -55,13 +55,15 @@ class Overlay(private val svc: RiffService) {
     // ---------------- Ikon melayang ----------------
 
     fun showBubble() {
+        refreshLabels()
         if (bubble != null) return
         val size = dp(46)
         val v = LogoView(svc, circle = true, crop = true)
         v.alpha = 0.92f
         val p = params(size, size)
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        p.y = dp(4)
+        p.x = Store.bubbleX(svc, 0)
+        p.y = Store.bubbleY(svc, dp(4))
         v.setOnTouchListener(DragListener(p, v))
         p.alpha = 0.8f   // Android 12+: jendela overlay lebih pekat dari 0.8 membuat sentuhan di bawahnya diblokir
         try {
@@ -79,11 +81,27 @@ class Overlay(private val svc: RiffService) {
 
     fun hideBubble() {
         hideMenu()
+        safeRemove(labels); labels = null
         safeRemove(bubble)
         bubble = null
         bubbleLp = null
         RiffState.bubble = false
         RiffState.changed()
+    }
+
+    private var labels: View? = null
+
+    fun refreshLabels() {
+        safeRemove(labels); labels = null
+        if (!Store.labels(svc)) return
+        val v = LabelView(svc, svc.profile.elements.toList())
+        val p = params(-1, -1, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            p.fitInsetsTypes = 0
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        p.alpha = 0.6f
+        try { wm.addView(v, p); labels = v } catch (e: Exception) { }
     }
 
     private inner class DragListener(val p: WindowManager.LayoutParams, val v: View) : View.OnTouchListener {
@@ -102,7 +120,7 @@ class Overlay(private val svc: RiffService) {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) toggleMenu()
+                    if (moved) Store.saveBubble(svc, p.x, p.y) else toggleMenu()
                 }
             }
             return true
@@ -141,9 +159,6 @@ class Overlay(private val svc: RiffService) {
                     })
                 }, LinearLayout.LayoutParams(-1, dp(44)))
             }
-            slider("Sensitivitas X", 0.1f, 5f, RiffState.sens) { Store.saveSens(svc, it) }
-            slider("Sensitivitas Y", 0.1f, 5f, RiffState.sensY) { Store.saveSensY(svc, it) }
-            slider("Akselerasi", 0f, 20f, RiffState.accel) { Store.saveAccel(svc, it) }
             slider("Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(svc, it) }
             slider("Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(svc, it); refreshCursor() }
             addBtn(box, "Jenis kursor: " + (if (RiffState.virtualCursor) "RiffMB" else "Sistem HP"), false) {
@@ -189,6 +204,7 @@ class Overlay(private val svc: RiffService) {
                 "\uD83D\uDDB1\nPengaturan Mouse" to { showMenu(true) },
                 (if (RiffState.active) "\u23F8\nJeda (${keyName(RiffState.toggleKey)})" else "\u25B6\nMulai (${keyName(RiffState.toggleKey)})") to { svc.setActive(!RiffState.active); showMenu() },
                 (if (RiffState.cursorOn) "\u2316\nKursor: nyala" else "\u2316\nKursor: mati") to { hideMenu(); svc.toggleCursor() },
+                (if (Store.labels(svc)) "Aa\nLabel: nyala" else "Aa\nLabel: mati") to { Store.setLabels(svc, !Store.labels(svc)); refreshLabels(); showMenu() },
                 "\u23FB\nMatikan" to { svc.stopSelf() })
             var row = LinearLayout(svc)
             tiles.forEachIndexed { i, tile ->
@@ -472,6 +488,11 @@ class Overlay(private val svc: RiffService) {
             val now = if (el.key != 0) keyName(el.key) else if (el.mouse != 0) mouseName(el.mouse) else "belum ada"
             button((if (look) "Tombol Trigger: " else "Tombol: ") + now + "  (ASSIGN)") { closePopups(); assignKey(el) }
         } else button("Atur 4 arah") { closePopups(); assignJoy(el, 0) }
+        if (look) {
+            slider("Sensitivitas X", 0.1f, 5f, el.sx) { el.sx = it }
+            slider("Sensitivitas Y", 0.1f, 5f, el.sy) { el.sy = it }
+            slider("Akselerasi", 0f, 20f, el.ac) { el.ac = it }
+        }
         slider("Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
         if (el.type == ElType.TAP) {
             button("Mode: " + modeNames[el.mode.coerceIn(0, modeNames.size - 1)]) { el.mode = (el.mode + 1) % modeNames.size; showSettings(el) }
@@ -567,5 +588,17 @@ class CursorView(ctx: Context, val s: Float, private val shape: Int = RiffState.
         c.drawPath(arrow, fill)
         c.drawPath(arrow, edge)
         c.drawCircle(0f, 0f, s * 0.05f, tip)
+    }
+}
+
+/** Huruf keymap transparan di atas tombol game. */
+class LabelView(ctx: Context, private val items: List<Element>) : View(ctx) {
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = -1; textAlign = Paint.Align.CENTER; textSize = Ui.dp(ctx, 13).toFloat()
+        typeface = Typeface.DEFAULT_BOLD; setShadowLayer(6f, 0f, 0f, 0xFF000000.toInt())
+    }
+
+    override fun onDraw(c: Canvas) {
+        for (e in items) if (e.type != ElType.LOOK) c.drawText(e.label(), e.x * width, e.y * height + text.textSize / 3, text)
     }
 }

@@ -572,7 +572,7 @@ class MainActivity : Activity() {
         info("Kalau ada masalah",
             "Game berat saat kursor tampil: pilih Bentuk kursor: Sembunyi di menu Pengaturan Mouse.\n" +
             "Mapping tidak jalan: pastikan kartu Persiapan semua centang dan Shizuku masih aktif (cek lagi setelah HP restart).\n" +
-            "Kamera terlalu cepat atau lambat: ubah di ikon R > Pengaturan Mouse.\n" +
+            "Kamera terlalu cepat atau lambat: ubah di Edit keymap > Kamera > Setelan.\n" +
             "Tombol salah tempat: buka Edit keymap, seret tombol ke posisi yang benar.")
         return col
     }
