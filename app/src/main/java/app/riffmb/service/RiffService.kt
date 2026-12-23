@@ -393,14 +393,20 @@ class RiffService : Service() {
         }
         if (!movePending && (relX != 0 || relY != 0)) {
             movePending = true
-            handler.postDelayed(applyMove, 8)
+            nextFrame()
         }
     }
 
-    // Gabungkan laporan mouse (sampai 1000 Hz) jadi satu sentuhan per +-8 ms
+    // Gabungkan laporan mouse (sampai 1000 Hz) jadi satu sentuhan per frame layar
+    private fun nextFrame() = android.view.Choreographer.getInstance().postFrameCallback(applyMove)
     private var movePending = false
-    private val applyMove = Runnable {
+    private var carryX = 0f
+    private var carryY = 0f
+    private val applyMove: android.view.Choreographer.FrameCallback = android.view.Choreographer.FrameCallback {
         movePending = false
+        val kx = carryX; val ky = carryY
+        carryX = 0f; carryY = 0f
+        if (RiffState.active && !free && (kx != 0f || ky != 0f)) doLook(kx, ky)
         if (RiffState.active && (relX != 0 || relY != 0)) {
             val g = 1f + (if (free) 0f else look?.ac ?: 0f) * hypot(relX.toFloat(), relY.toFloat()) / 500f
             if (!free) doLook(relX * (look?.sx ?: 1f) * g, relY * (look?.sy ?: 1f) * g)
@@ -619,22 +625,24 @@ class RiffService : Service() {
         val l = look ?: return
         val cx = px(l.x)
         val cy = py(l.y)
-        val range = l.r * side() * 2.2f   // ruang geser lebih luas, jarang mengulang dari tengah
+        val halfW = maxOf(l.r * side() * 2.2f, 0.22f * scrW)   // ruang geser ke samping
+        val halfH = maxOf(l.r * side() * 2.2f, 0.30f * scrH)
 
         if (!lookActive) {
             lookX = cx; lookY = cy
             engine.press(LOOK, cx, cy)
             lookActive = true
         }
-        lookX += dx
-        lookY += dy
-        if (hypot(lookX - cx, lookY - cy) > range) {
-            // mulai lagi dari tengah tanpa membuang gerakan yang sedang berjalan
+        val nx = lookX + dx
+        val ny = lookY + dy
+        if (kotlin.math.abs(nx - cx) > halfW || kotlin.math.abs(ny - cy) > halfH) {
+            // angkat dan letakkan lagi di tengah; gerakannya diteruskan di frame berikutnya
+            lookX = cx; lookY = cy
             engine.restartAt(LOOK, cx, cy)
-            lookX = (cx + dx).coerceIn(cx - range, cx + range)
-            lookY = (cy + dy).coerceIn(cy - range, cy + range)
-            engine.moveTo(LOOK, lookX, lookY)
+            carryX = dx.coerceIn(-halfW, halfW); carryY = dy.coerceIn(-halfH, halfH)
+            if (!movePending) { movePending = true; nextFrame() }
         } else {
+            lookX = nx; lookY = ny
             engine.moveTo(LOOK, lookX, lookY)
         }
         handler.removeCallbacks(lookIdle)

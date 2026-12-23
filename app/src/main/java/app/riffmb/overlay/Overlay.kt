@@ -326,6 +326,7 @@ class Overlay(private val svc: RiffService) {
         try {
             wm.addView(panel, p)
             menu = panel
+            refreshCursor()   // jendela kursor dipasang ulang agar di atas panel
             if (mouse) panel.post { panel.scrollTo(0, mouseY) }
         } catch (e: Exception) {
             RiffState.lastError = "Menu gagal tampil: " + e.javaClass.simpleName
@@ -467,6 +468,7 @@ class Overlay(private val svc: RiffService) {
         try {
             wm.addView(root, full)
             root.requestFocus()
+            refreshCursor()
         } catch (e: Exception) {
             RiffState.lastError = "Editor gagal tampil: " + e.javaClass.simpleName
             editor = null; canvas = null; promptView = null; selScroll = null; selRow = null
