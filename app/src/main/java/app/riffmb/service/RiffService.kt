@@ -1,9 +1,7 @@
 package app.riffmb
 
 import android.app.*
-import android.content.ComponentName
 import android.content.Intent
-import android.content.ServiceConnection
 import android.graphics.Rect
 import android.os.IBinder
 import rikka.shizuku.Shizuku
@@ -61,24 +59,44 @@ class RiffService : Service() {
             handler.post { handle(type, code, value) }
         }
     }
-    private val conn = object : ServiceConnection {
-        override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
-            remote = IInput.Stub.asInterface(b)
-            try { remote?.start(events) } catch (e: Exception) {
-                RiffState.lastError = "Layanan input gagal mulai: ${e.message}"
-            }
-            setActive(!editing && !hidden)
+    private var link: ShellInput? = null
+    private var linkAt = 0L
+    @Volatile private var linkError = "-"
+
+    /** Nyalakan pembaca input. Dipanggil di thread utama. */
+    private fun connect() {
+        if (!running || remote != null) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (link != null) {
+            if (now - linkAt < 12000) return   // masih menunggu yang sebelumnya
+            linkError = "tidak menjawab: ${link?.error}"
+            link?.destroy(); link = null
         }
-        override fun onServiceDisconnected(n: ComponentName?) {
-            if (remote == null) return
-            remote = null
-            RiffState.lastError = "Koneksi Shizuku terputus"
-            stopSelf()
+        try {
+            val l = ShellInput(applicationInfo.sourceDir)
+            link = l; linkAt = now
+            l.listen(events, {
+                handler.post {
+                    if (running && link === l) {
+                        remote = l
+                        RiffState.lastError = null
+                        setActive(!editing && !hidden)
+                    }
+                }
+            }, {
+                handler.post {
+                    if (running && link === l) {
+                        linkError = l.error
+                        engine.releaseAll()
+                        remote = null; link = null
+                        RiffState.changed()
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            linkError = (e.cause ?: e).toString()
+            RiffState.lastError = "Shizuku gagal: $linkError"
         }
-    }
-    private val args by lazy {
-        Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(11)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -100,26 +118,18 @@ class RiffService : Service() {
             "Pesan: ${RiffState.lastError ?: "-"}"
     }
 
-    private fun inputStatus(): String = try { remote?.status() ?: "Pembaca input: -" }
+    private fun inputStatus(): String = try { remote?.status() ?: "Pembaca input: mati ($linkError)" }
         catch (e: Exception) { "Pembaca input: $e" }
 
-    /** Paksa mulai ulang layanan input, lalu salin log sistem terkait ke papan klip. */
+    /** Salin diagnosa dan log sistem terkait ke papan klip. */
     fun copyLog() {
         android.widget.Toast.makeText(this, "Mengambil log, tunggu 8 detik...", android.widget.Toast.LENGTH_LONG).show()
-        if (remote == null) try {
-            Shizuku.unbindUserService(args, conn, true)
-            Shizuku.bindUserService(args, conn)
-        } catch (e: Exception) { watchError = e.toString() }
+        connect()
         kotlin.concurrent.thread {
             Thread.sleep(8000)
             val log = try {
-                // newProcess bersifat privat di Shizuku API 13, jadi dipanggil lewat refleksi
-                val m = Shizuku::class.java.getDeclaredMethod("newProcess",
-                    Array<String>::class.java, Array<String>::class.java, String::class.java)
-                m.isAccessible = true
-                val cmd = "ps -A | grep -i riffmb; logcat -d -t 4000 2>&1 | " +
-                    "grep -iE 'riffmb|shizuku|userservice|AndroidRuntime|app_process' | tail -n 150"
-                val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+                val p = shizukuShell("ps -A | grep -i riffmb; logcat -d -t 4000 2>&1 | " +
+                    "grep -iE 'riffmb|shizuku|AndroidRuntime|app_process' | tail -n 150")
                 val out = p.inputStream.bufferedReader().use { it.readText() }
                 p.destroy()
                 out.ifBlank { "(log kosong)" }
@@ -139,17 +149,6 @@ class RiffService : Service() {
         else "Server Shizuku: v${Shizuku.getVersion()} uid ${Shizuku.getUid()}, izin ${if (Shizuku.checkSelfPermission() == 0) "ada" else "TIDAK ADA"}"
     } catch (e: Exception) { "Server Shizuku: $e" }
 
-    private var binds = 0
-
-    /** Sambung ulang. Tiap percobaan ke-3 layanan lama yang macet dibuang dulu. */
-    private fun rebind() {
-        if (!running || remote != null) return
-        try {
-            if (++binds % 3 == 0) Shizuku.unbindUserService(args, conn, true)
-            Shizuku.bindUserService(args, conn)
-        } catch (e: Exception) { watchError = e.toString() }
-    }
-
     /** Cek aplikasi di depan hanya lewat Akses penggunaan; sekalian sambung ulang kontrol bila putus. */
     private fun watch() = kotlin.concurrent.thread {
         var since = android.os.SystemClock.uptimeMillis()
@@ -157,7 +156,7 @@ class RiffService : Service() {
             Thread.sleep(500)
             val now = android.os.SystemClock.uptimeMillis()
             if (remote != null) since = now
-            else if (now - since >= 6000) { since = now; handler.post { rebind() } }
+            else if (now - since >= 6000) { since = now; handler.post { connect() } }
             val g = game ?: continue
             try {
                 val top = Usage.top(this)
@@ -251,9 +250,7 @@ class RiffService : Service() {
         instance = this
         RiffState.connected = true
         watch()
-        try { Shizuku.bindUserService(args, conn) } catch (e: Exception) {
-            RiffState.lastError = "Shizuku gagal: ${e.message}"
-        }
+        connect()
     }
 
     override fun onStartCommand(i: Intent?, flags: Int, startId: Int): Int {
@@ -281,7 +278,8 @@ class RiffService : Service() {
         running = false
         ui.hideAll()
         setActive(false)
-        try { Shizuku.unbindUserService(args, conn, true) } catch (e: Exception) { }
+        link?.destroy()
+        link = null; remote = null
         instance = null
         game = null
         RiffState.connected = false
