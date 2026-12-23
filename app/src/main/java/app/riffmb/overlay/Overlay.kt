@@ -544,12 +544,15 @@ class Overlay(private val svc: RiffService) {
         val row = LinearLayout(svc)
         box.addView(row)
         items.forEach { item ->
-            val t = Ui.text(svc, item.first, 16f, Ui.TEXT, true).apply {
+            val t = Ui.text(svc, item.first, 14f, Ui.TEXT, true).apply {
+                setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
                 gravity = Gravity.CENTER
+                minimumHeight = dp(76)
+                setPadding(dp(4), dp(10), dp(4), dp(10))
                 background = Ui.rect(green, dp(12).toFloat())
                 setOnClickListener { closePopups(); addElement(item.second()) }
             }
-            row.addView(t, LinearLayout.LayoutParams(dp(84), dp(68)).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
+            row.addView(t, LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
         }
         addBtn(box, "Reset tata letak", false) {
             closePopups()
@@ -558,7 +561,7 @@ class Overlay(private val svc: RiffService) {
             canvas?.selected = null; rebuildSel(null); canvas?.invalidate()
         }
         val wrap = android.widget.ScrollView(svc).apply { addView(box) }
-        editor?.addView(wrap, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        editor?.addView(wrap, FrameLayout.LayoutParams(min(dp(340), svc.bounds().width() - dp(24)), -2, Gravity.CENTER))
         grid = wrap
     }
 

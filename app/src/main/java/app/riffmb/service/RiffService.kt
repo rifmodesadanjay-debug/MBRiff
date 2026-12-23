@@ -391,11 +391,21 @@ class RiffService : Service() {
             }
             winCount++
         }
+        if (!movePending && (relX != 0 || relY != 0)) {
+            movePending = true
+            handler.postDelayed(applyMove, 8)
+        }
+    }
+
+    // Gabungkan laporan mouse (sampai 1000 Hz) jadi satu sentuhan per +-8 ms
+    private var movePending = false
+    private val applyMove = Runnable {
+        movePending = false
         if (RiffState.active && (relX != 0 || relY != 0)) {
-                    val g = 1f + (if (free) 0f else look?.ac ?: 0f) * hypot(relX.toFloat(), relY.toFloat()) / 500f
-                    if (!free) doLook(relX * (look?.sx ?: 1f) * g, relY * (look?.sy ?: 1f) * g)
-                    else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
-                }
+            val g = 1f + (if (free) 0f else look?.ac ?: 0f) * hypot(relX.toFloat(), relY.toFloat()) / 500f
+            if (!free) doLook(relX * (look?.sx ?: 1f) * g, relY * (look?.sy ?: 1f) * g)
+            else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
+        }
         relX = 0; relY = 0
     }
 
@@ -609,7 +619,7 @@ class RiffService : Service() {
         val l = look ?: return
         val cx = px(l.x)
         val cy = py(l.y)
-        val range = l.r * side()
+        val range = l.r * side() * 2.2f   // ruang geser lebih luas, jarang mengulang dari tengah
 
         if (!lookActive) {
             lookX = cx; lookY = cy
@@ -619,13 +629,16 @@ class RiffService : Service() {
         lookX += dx
         lookY += dy
         if (hypot(lookX - cx, lookY - cy) > range) {
-            lookX = cx; lookY = cy
+            // mulai lagi dari tengah tanpa membuang gerakan yang sedang berjalan
             engine.restartAt(LOOK, cx, cy)
+            lookX = (cx + dx).coerceIn(cx - range, cx + range)
+            lookY = (cy + dy).coerceIn(cy - range, cy + range)
+            engine.moveTo(LOOK, lookX, lookY)
         } else {
             engine.moveTo(LOOK, lookX, lookY)
         }
         handler.removeCallbacks(lookIdle)
-        handler.postDelayed(lookIdle, 300)
+        handler.postDelayed(lookIdle, 1200)
     }
 
     // ---------------- Layar ----------------
