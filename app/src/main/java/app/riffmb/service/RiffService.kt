@@ -77,7 +77,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(7)
+            .daemon(false).processNameSuffix("input").version(8)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -95,27 +95,42 @@ class RiffService : Service() {
     @Volatile private var lastCheck = 0L
     @Volatile private var listenerOn = false
     @Volatile private var watchError = "-"
+    @Volatile private var step = "mulai"
 
     fun diagnosis(): String {
         val ago = if (lastCheck == 0L) "belum pernah" else "${(android.os.SystemClock.uptimeMillis() - lastCheck) / 1000} detik lalu"
         return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nGame pernah terdeteksi: $seenTop\n" +
-            "Listener: $listenerOn\nCek terakhir: $ago\nGalat: $watchError"
+            "Listener: $listenerOn\nCek terakhir: $ago\nGalat: $watchError\nLangkah: $step\nShizuku: ${if (remote != null) "tersambung" else "BELUM tersambung"}\n" +
+            "Pesan: ${RiffState.lastError ?: "-"}"
     }
 
     private fun watch() = kotlin.concurrent.thread {
         var listening = false
         var again = false
+        var missing = 0
         while (running) {
             // Listener memicu cek seketika; jeda 3 detik hanya cadangan
             val wait = if (again) 250L else if (listening && seenTop) 3000L else 400L
             again = wake.tryAcquire(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
             wake.drainPermits()
-            val r = remote ?: continue
+            val r = remote
+            if (r == null) {
+                step = "menunggu layanan Shizuku"
+                if (++missing % 12 == 0) handler.post {   // +-5 detik: coba sambung ulang
+                    if (running && remote == null) try { Shizuku.bindUserService(args, conn) }
+                    catch (e: Exception) { watchError = e.toString() }
+                }
+                continue
+            }
             val g = game ?: continue
             try {
+                step = "pasang listener"
                 if (!listening) { listening = r.watchTasks(); listenerOn = listening }
+                step = "baca layar"
                 val top = r.topApp()
+                step = "cek game"
                 val alive = r.alive(g)
+                step = "selesai"
                 lastTop = top; lastCheck = android.os.SystemClock.uptimeMillis()
                 handler.post { if (running && g == game) onTop(top, alive) }
             } catch (e: Exception) { watchError = e.toString() }

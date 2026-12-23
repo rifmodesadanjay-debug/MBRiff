@@ -20,7 +20,7 @@ class InputUserService : IInput.Stub() {
     private fun sh(cmd: String): String {
         var p: Process? = null
         return try {
-            p = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+            p = ProcessBuilder("timeout", "2", "sh", "-c", cmd).redirectErrorStream(true).start()
             p.outputStream.close()
             val out = p.inputStream.bufferedReader().use { it.readText().trim() }
             p.waitFor()
