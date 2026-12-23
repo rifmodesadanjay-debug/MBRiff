@@ -78,7 +78,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(10)
+            .daemon(false).processNameSuffix("input").version(11)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -96,8 +96,12 @@ class RiffService : Service() {
         return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nCek terakhir: $ago\n" +
             "Akses penggunaan: ${if (Usage.allowed(this)) "ada" else "TIDAK ADA"}\nGalat: $watchError\n" +
             "Kontrol (Shizuku): ${if (remote != null) "tersambung" else "BELUM tersambung"}\n${shizukuInfo()}\n" +
+            "Input diterima app: $received\n${inputStatus()}\n" +
             "Pesan: ${RiffState.lastError ?: "-"}"
     }
+
+    private fun inputStatus(): String = try { remote?.status() ?: "Pembaca input: -" }
+        catch (e: Exception) { "Pembaca input: $e" }
 
     private fun shizukuInfo(): String = try {
         if (!Shizuku.pingBinder()) "Server Shizuku: tidak jalan"
@@ -319,6 +323,13 @@ class RiffService : Service() {
         }
     }
 
+    /** Keyboard yang dibaca langsung oleh jendela editor (cadangan tanpa Shizuku). */
+    fun systemKey(key: Int) { if (editing && assignCb != null) onKey(key, true) }
+
+    private var assigned = 0
+    private var assignedAt = 0L
+    private var received = 0
+
     /** Dipanggil dari menu ikon melayang. */
     fun toggleCursor() { if (RiffState.active) setFree(!free) }
 
@@ -326,6 +337,7 @@ class RiffService : Service() {
 
     private fun handle(type: Int, code: Int, value: Int) {
         if (game == null) return
+        if (type != 0) received++
         when {
             type == 2 && code == 0 -> relX += value
             type == 2 && code == 1 -> relY += value
@@ -393,6 +405,8 @@ class RiffService : Service() {
 
     private fun onKey(key: Int, down: Boolean) {
         if (hidden) return   // game tidak di depan: F1/F2 di aplikasi lain tidak boleh memicu RiffMB
+        // Satu tekanan bisa datang dua kali (Android dan Shizuku): abaikan yang kedua
+        if (down && editing && key == assigned && android.os.SystemClock.uptimeMillis() - assignedAt < 300) return
         val cb = assignCb
         if (cb != null && key != RiffState.toggleKey) {
             if (down) {
@@ -401,6 +415,7 @@ class RiffService : Service() {
                     return
                 }
                 assignCb = null
+                assigned = key; assignedAt = android.os.SystemClock.uptimeMillis()
                 if (key == KeyEvent.KEYCODE_ESCAPE) ui.setPrompt(null) else cb(key)
             }
             return

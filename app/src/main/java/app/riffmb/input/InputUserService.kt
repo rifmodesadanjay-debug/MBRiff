@@ -16,6 +16,16 @@ class InputUserService : IInput.Stub() {
     @Volatile private var wantGrab = false
     private var started = false
 
+    // Untuk diagnosa: di mana alur input putus
+    private val opened = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile private var events = 0
+    @Volatile private var sent = 0
+    @Volatile private var refused = 0
+    @Volatile private var error = "-"
+
+    override fun status(): String = "Perangkat input terbuka: ${opened.size}\nEvent terbaca: $events\n" +
+        "Sentuhan terkirim: $sent, ditolak: $refused\nGalat input: $error"
+
     override fun destroy() { exitProcess(0) }
     override fun grab(on: Boolean) { wantGrab = on }
 
@@ -38,6 +48,7 @@ class InputUserService : IInput.Stub() {
         var fd: FileDescriptor? = null
         try {
             fd = Os.open(path, OsConstants.O_RDONLY, 0)
+            opened.add(path)
             val head = if (android.os.Process.is64Bit()) 16 else 8
             val buf = ByteArray(head + 8)
             var grabbed = false
@@ -55,10 +66,13 @@ class InputUserService : IInput.Stub() {
                 val code = b.short.toInt()
                 val value = b.int
                 if (type == 2 && code <= 1) mouse = true
+                if (type == 1 || type == 2) events++
                 if (type <= 2) cb?.onEvent(type, code, value)
             }
         } catch (e: Exception) {
+            error = "$path: ${e.message}"
         } finally {
+            opened.remove(path)
             try { if (fd != null) Os.close(fd) } catch (e: Exception) { }
             synchronized(seen) { seen.remove(path) }
         }
@@ -104,5 +118,12 @@ class InputUserService : IInput.Stub() {
             c.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
     }
 
-    private fun inject(e: MotionEvent) { injector.second.invoke(injector.first, e, 0) }
+    private fun inject(e: MotionEvent) {
+        try {
+            if (injector.second.invoke(injector.first, e, 0) == true) sent++ else refused++
+        } catch (x: Exception) {
+            refused++
+            error = "sentuh: ${x.cause ?: x}"
+        }
+    }
 }

@@ -399,7 +399,14 @@ class Overlay(private val svc: RiffService) {
     fun showEditor() {
         if (editor != null) return
         val prof = svc.profile
-        val root = FrameLayout(svc)
+        val root = object : FrameLayout(svc) {
+            override fun dispatchKeyEvent(e: android.view.KeyEvent): Boolean {
+                if (svc.assignCb == null || e.keyCode !in ScanCodes.map.values) return super.dispatchKeyEvent(e)
+                if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) svc.systemKey(e.keyCode)
+                return true
+            }
+        }
+        root.isFocusableInTouchMode = true
         val cv = EditorCanvas(svc, prof)
         root.addView(cv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
@@ -454,8 +461,11 @@ class Overlay(private val svc: RiffService) {
             full.fitInsetsTypes = 0
             full.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
+        // Editor boleh fokus supaya keyboard terbaca walau Shizuku bermasalah
+        full.flags = full.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
         try {
             wm.addView(root, full)
+            root.requestFocus()
         } catch (e: Exception) {
             RiffState.lastError = "Editor gagal tampil: " + e.javaClass.simpleName
             editor = null; canvas = null; promptView = null; selScroll = null; selRow = null
