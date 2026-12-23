@@ -90,7 +90,7 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
                     label(c, "\uD83D\uDDB1", cx, cy, 20f * d)
                     fill.color = 0xE6171930.toInt()
                     for (k in listOf(-56f, 56f)) c.drawRoundRect(cx + (k - 24f) * d, cy - 48f * d, cx + (k + 24f) * d, cy + 48f * d, 20f * d, 20f * d, fill)
-                    for ((side, name, v) in listOf(Triple(-1, "X", RiffState.sens), Triple(1, "Y", RiffState.sensY))) {
+                    for ((side, name, v) in listOf(Triple(-1, "X", e.sx), Triple(1, "Y", e.sy))) {
                         val x = cx + side * 56f * d
                         label(c, "\u25B2", x, cy - 34f * d, 14f * d)
                         txt.color = 0xFFA78BFA.toInt()
@@ -129,8 +129,8 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
         val oy = y - look.y * height
         if (Math.abs(Math.abs(ox) - 56f * d) > 24f * d || Math.abs(Math.abs(oy) - 34f * d) > 18f * d) return false
         val step = if (oy < 0) 0.05f else -0.05f
-        if (ox < 0) Store.saveSens(context, (RiffState.sens + step).coerceIn(0.1f, 5f))
-        else Store.saveSensY(context, (RiffState.sensY + step).coerceIn(0.1f, 5f))
+        if (ox < 0) look.sx = (look.sx + step).coerceIn(0.1f, 5f)
+        else look.sy = (look.sy + step).coerceIn(0.1f, 5f)
         return true
     }
 

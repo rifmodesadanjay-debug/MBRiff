@@ -213,41 +213,46 @@ class Overlay(private val svc: RiffService) {
                     })
                 }, LinearLayout.LayoutParams(-1, dp(44)))
             }
-            slider("Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(svc, it) }
-            slider("Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(svc, it); refreshCursor() }
             addBtn(box, "Jenis kursor: " + (if (RiffState.virtualCursor) "RiffMB" else "Sistem HP"), false) {
-                Store.saveVirtualCursor(svc, !RiffState.virtualCursor); showMenu(true)
+                Store.saveVirtualCursor(svc, !RiffState.virtualCursor); svc.cursorTypeChanged(); showMenu(true)
             }
-            fun pick(title: String, n: Int, sel: Int, make: (Int) -> View, set: (Int) -> Unit) {
-                box.addView(Ui.text(svc, title, 14f, Ui.AMBER, true).apply { setPadding(0, dp(10), 0, dp(4)) })
-                val row = LinearLayout(svc)
-                for (k in 0 until n) {
-                    val cell = FrameLayout(svc).apply {
-                        background = Ui.rect(Ui.SURFACE, dp(8).toFloat(), if (k == sel) Ui.AMBER else Ui.LINE, dp(if (k == sel) 3 else 1))
-                        setOnClickListener { mouseY = (menu as? android.widget.ScrollView)?.scrollY ?: 0; set(k); refreshCursor(); showMenu(true) }
+            box.addView(Ui.text(svc, if (RiffState.virtualCursor) "Kursor RiffMB agak tembus pandang dan tertutup panel notifikasi (batasan Android)."
+                else "Kursor bawaan HP: tampil di atas notifikasi dan panel kontrol. Kecepatannya diatur di Setelan HP.", 12f, Ui.MUTED)
+                .apply { setPadding(0, dp(6), 0, dp(6)) })
+            if (RiffState.virtualCursor) {
+                slider("Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(svc, it) }
+                slider("Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(svc, it); refreshCursor() }
+                fun pick(title: String, n: Int, sel: Int, make: (Int) -> View, set: (Int) -> Unit) {
+                    box.addView(Ui.text(svc, title, 14f, Ui.AMBER, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+                    val row = LinearLayout(svc)
+                    for (k in 0 until n) {
+                        val cell = FrameLayout(svc).apply {
+                            background = Ui.rect(Ui.SURFACE, dp(8).toFloat(), if (k == sel) Ui.AMBER else Ui.LINE, dp(if (k == sel) 3 else 1))
+                            setOnClickListener { mouseY = (menu as? android.widget.ScrollView)?.scrollY ?: 0; set(k); refreshCursor(); showMenu(true) }
+                        }
+                        cell.addView(make(k))
+                        row.addView(cell, LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(4) })
                     }
-                    cell.addView(make(k))
-                    row.addView(cell, LinearLayout.LayoutParams(0, dp(56), 1f).apply { rightMargin = dp(4) })
+                    box.addView(row)
                 }
-                box.addView(row)
-            }
-            fun label(t: String) = Ui.text(svc, t, 12f, Ui.TEXT, true).apply {
-                gravity = Gravity.CENTER; layoutParams = FrameLayout.LayoutParams(-1, -1)
-            }
-            fun image(shape: Int, color: Int): View {
-                if (shape == 3) return label("Tanpa")
-                val v = CursorView(svc, dp(24).toFloat(), shape, color)
-                val size = (v.s + v.pad * 2).toInt()
-                v.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
-                return v
-            }
-            pick("Bentuk kursor", 5, RiffState.cursorShape, { image(it, RiffState.cursorColor) }) { Store.saveMouse(svc, "cshape", it) }
-            pick("Warna kursor", CursorView.COLORS.size, RiffState.cursorColor, { k ->
-                View(svc).apply {
-                    background = Ui.rect(CursorView.COLORS[k], dp(14).toFloat())
-                    layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
+                fun label(t: String) = Ui.text(svc, t, 12f, Ui.TEXT, true).apply {
+                    gravity = Gravity.CENTER; layoutParams = FrameLayout.LayoutParams(-1, -1)
                 }
-            }) { Store.saveMouse(svc, "ccolor", it) }
+                fun image(shape: Int, color: Int): View {
+                    if (shape == 3) return label("Tanpa")
+                    val v = CursorView(svc, dp(24).toFloat(), shape, color)
+                    val size = (v.s + v.pad * 2).toInt()
+                    v.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+                    return v
+                }
+                pick("Bentuk kursor", 5, RiffState.cursorShape, { image(it, RiffState.cursorColor) }) { Store.saveMouse(svc, "cshape", it) }
+                pick("Warna kursor", CursorView.COLORS.size, RiffState.cursorColor, { k ->
+                    View(svc).apply {
+                        background = Ui.rect(CursorView.COLORS[k], dp(14).toFloat())
+                        layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
+                    }
+                }) { Store.saveMouse(svc, "ccolor", it) }
+            }
             box.addView(Ui.text(svc, "Polling rate mouse: " + (if (RiffState.rate > 0) "\u00B1${RiffState.rate} Hz" else "gerakkan mouse dulu"), 14f, Ui.AMBER, true))
             addBtn(box, "Ukur ulang", false) { RiffState.rate = 0; showMenu(true) }
             addBtn(box, "Kembali", true) { showMenu() }
@@ -720,6 +725,7 @@ class Overlay(private val svc: RiffService) {
         row.addView(Ui.text(svc, title, 15f, Ui.TEXT, true).apply { setPadding(dp(8), 0, dp(18), 0) })
         addBtn(row, "\u2699 Setelan", true) { showSettings(el) }
         addBtn(row, "Hapus", false) {
+            svc.assignCb = null; setPrompt(null)   // batalkan "tekan tombol" yang masih menunggu
             svc.profile.elements.remove(el)
             cv?.selected = null
             rebuildSel(null); cv?.invalidate()

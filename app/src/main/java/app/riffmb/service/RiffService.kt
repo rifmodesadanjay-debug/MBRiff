@@ -36,10 +36,6 @@ class RiffService : Service() {
     private var free = false   // mode kursor: kamera berhenti, mouse jadi kursor
     private var relX = 0
     private var relY = 0
-    private var lookActive = false
-    private var lookX = 0f
-    private var lookY = 0f
-    private val lookIdle = Runnable { engine.release(LOOK); lookActive = false }
 
     // Kursor virtual
     private var curX = -1f
@@ -187,6 +183,7 @@ class RiffService : Service() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         measure()
+        pushLook()
         if (curX >= 0f) curX = curX.coerceIn(0f, scrW - 1f)
         if (curY >= 0f) curY = curY.coerceIn(0f, scrH - 1f)
         if (!editing && !hidden && game != null) ui.refreshLabels()
@@ -307,8 +304,6 @@ class RiffService : Service() {
     fun setActive(on: Boolean) {
         RiffState.active = on
         if (!on) {
-            handler.removeCallbacks(lookIdle)
-            lookActive = false
             dirs.fill(false)
             slow = false
             relX = 0; relY = 0
@@ -321,6 +316,7 @@ class RiffService : Service() {
             engine.releaseAll()
         }
         try { remote?.grab(on) } catch (e: Exception) { }
+        pushLook()
         RiffState.changed()
     }
 
@@ -379,40 +375,41 @@ class RiffService : Service() {
         }
     }
 
-    // Ukur polling rate mouse: hitung laporan gerak per 100 ms, simpan yang tertinggi
-    private var winStart = 0L
-    private var winCount = 0
     private fun flushMouse() {
-        if (relX != 0 || relY != 0) {
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - winStart >= 100) {
-                RiffState.rate = maxOf(RiffState.rate, winCount * 10)
-                winStart = now; winCount = 0
-            }
-            winCount++
-        }
         if (!movePending && (relX != 0 || relY != 0)) {
             movePending = true
             nextFrame()
         }
     }
 
-    // Gabungkan laporan mouse (sampai 1000 Hz) jadi satu sentuhan per frame layar
+    // Kursor RiffMB: gabungkan laporan mouse jadi satu gerakan per frame layar.
+    // Gerakan kamera diproses langsung di proses Shizuku (LookPad).
     private fun nextFrame() = android.view.Choreographer.getInstance().postFrameCallback(applyMove)
     private var movePending = false
-    private var carryX = 0f
-    private var carryY = 0f
     private val applyMove: android.view.Choreographer.FrameCallback = android.view.Choreographer.FrameCallback {
         movePending = false
-        val kx = carryX; val ky = carryY
-        carryX = 0f; carryY = 0f
-        if (RiffState.active && !free && (kx != 0f || ky != 0f)) doLook(kx, ky)
-        if (RiffState.active && (relX != 0 || relY != 0)) {
-            val g = 1f + (if (free) 0f else look?.ac ?: 0f) * hypot(relX.toFloat(), relY.toFloat()) / 500f
-            if (!free) doLook(relX * (look?.sx ?: 1f) * g, relY * (look?.sy ?: 1f) * g)
-            else if (RiffState.virtualCursor) moveCursor(relX * RiffState.cursorSpeed * g, relY * RiffState.cursorSpeed * g)
+        if (RiffState.active && free && RiffState.virtualCursor && (relX != 0 || relY != 0)) {
+            moveCursor(relX * RiffState.cursorSpeed, relY * RiffState.cursorSpeed)
         }
         relX = 0; relY = 0
+    }
+
+    /** Kirim posisi dan area kamera ke proses Shizuku; kosong = kamera mati. */
+    private fun pushLook() {
+        val l = look
+        var cfg = FloatArray(0)
+        if (RiffState.active && !free && l != null) {
+            measure()
+            val cx = px(l.x)
+            val cy = py(l.y)
+            val halfW = maxOf(l.r * side() * 2.2f, 0.30f * scrW)   // ruang geser ke samping
+            val halfH = maxOf(l.r * side() * 2.2f, 0.36f * scrH)
+            cfg = floatArrayOf(cx, cy,
+                maxOf(cx - halfW, minOf(cx, 0.03f * scrW)), minOf(cx + halfW, maxOf(cx, 0.97f * scrW)),
+                maxOf(cy - halfH, minOf(cy, 0.04f * scrH)), minOf(cy + halfH, maxOf(cy, 0.96f * scrH)),
+                l.sx, l.sy, l.ac)
+        }
+        try { remote?.look(cfg) } catch (e: Exception) { }
     }
 
     private fun onMouseButton(code: Int, value: Int) {
@@ -502,6 +499,7 @@ class RiffService : Service() {
             }
             5 -> if (down) startTurbo(el, id) else stopTurbo(id)
             else -> if (down) {
+                engine.release(id)   // ketukan sebelumnya belum lepas: akhiri dulu
                 engine.press(id, px(el.x), py(el.y))
                 releaseLater(id, 50)
                 if (el.mode == 2) setFree(!free)
@@ -513,6 +511,7 @@ class RiffService : Service() {
     /** Satu ketukan singkat (untuk roda mouse yang tidak punya event lepas). */
     private fun pulse(el: Element) {
         val id = "e${el.id}"
+        engine.release(id)
         engine.press(id, px(el.x), py(el.y))
         releaseLater(id, 50)
     }
@@ -550,8 +549,8 @@ class RiffService : Service() {
         if (free == on) return
         free = on
         RiffState.cursorOn = on
+        pushLook()
         if (on) {
-            engine.release(LOOK); lookActive = false
             if (RiffState.virtualCursor) startCursor()
         } else {
             stopCursor()
@@ -559,6 +558,12 @@ class RiffService : Service() {
         // Kursor RiffMB: mouse tetap ditangkap supaya kursor sistem diam.
         try { remote?.grab(RiffState.virtualCursor || !on) } catch (e: Exception) { }
         RiffState.changed()
+    }
+
+    fun cursorTypeChanged() {
+        if (!free) return
+        if (RiffState.virtualCursor) startCursor() else stopCursor()
+        try { remote?.grab(RiffState.virtualCursor) } catch (e: Exception) { }
     }
 
     private fun startCursor() {
@@ -621,34 +626,6 @@ class RiffService : Service() {
         engine.moveTo(JOY, cx + vx / len * r, cy + vy / len * r)
     }
 
-    private fun doLook(dx: Float, dy: Float) {
-        val l = look ?: return
-        val cx = px(l.x)
-        val cy = py(l.y)
-        val halfW = maxOf(l.r * side() * 2.2f, 0.22f * scrW)   // ruang geser ke samping
-        val halfH = maxOf(l.r * side() * 2.2f, 0.30f * scrH)
-
-        if (!lookActive) {
-            lookX = cx; lookY = cy
-            engine.press(LOOK, cx, cy)
-            lookActive = true
-        }
-        val nx = lookX + dx
-        val ny = lookY + dy
-        if (kotlin.math.abs(nx - cx) > halfW || kotlin.math.abs(ny - cy) > halfH) {
-            // angkat dan letakkan lagi di tengah; gerakannya diteruskan di frame berikutnya
-            lookX = cx; lookY = cy
-            engine.restartAt(LOOK, cx, cy)
-            carryX = dx.coerceIn(-halfW, halfW); carryY = dy.coerceIn(-halfH, halfH)
-            if (!movePending) { movePending = true; nextFrame() }
-        } else {
-            lookX = nx; lookY = ny
-            engine.moveTo(LOOK, lookX, lookY)
-        }
-        handler.removeCallbacks(lookIdle)
-        handler.postDelayed(lookIdle, 1200)
-    }
-
     // ---------------- Layar ----------------
 
     @Suppress("DEPRECATION")
@@ -668,7 +645,6 @@ class RiffService : Service() {
     companion object {
         @Volatile var instance: RiffService? = null
         private const val JOY = "joy"
-        private const val LOOK = "look"
         private const val CUR = "cursor"
         const val ACTION_STOP = "app.riffmb.STOP"
     }

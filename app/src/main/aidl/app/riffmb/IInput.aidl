@@ -6,4 +6,5 @@ interface IInput {
     void grab(boolean on) = 2;
     void touch(int action, int slot, float x, float y) = 3;
     String status() = 4;
+    void look(in float[] cfg) = 5;
 }

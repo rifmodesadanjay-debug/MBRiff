@@ -9,7 +9,7 @@ class GestureEngine(private val remote: () -> IInput?) {
     fun isHeld(id: String) = id in held
     fun press(id: String, x: Float, y: Float) {
         if (id in held) return
-        val slot = (0..9).firstOrNull { s -> held.values.none { it.slot == s } } ?: return
+        val slot = (0 until LookPad.FIRST_SLOT).firstOrNull { s -> held.values.none { it.slot == s } } ?: return
         val h = Held(slot, x, y); held[id] = h; send(0, h)
     }
     fun moveTo(id: String, x: Float, y: Float) { val h = held[id] ?: return; h.x = x; h.y = y; send(1, h) }

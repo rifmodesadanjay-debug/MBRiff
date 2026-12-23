@@ -64,7 +64,7 @@ object Store {
         RiffState.sensY = s.getFloat("sensY", RiffState.sens)
         RiffState.cursorSpeed = s.getFloat("cspeed", 1.5f)
         RiffState.cursorSize = s.getFloat("csize", 1.0f)
-        RiffState.virtualCursor = s.getBoolean("vcursor", true)
+        RiffState.virtualCursor = s.getBoolean("vcursor2", false)
         RiffState.cursorShape = s.getInt("cshape", if (s.getBoolean("cvisible", true)) 0 else 3)
         RiffState.cursorColor = s.getInt("ccolor", 0)
         RiffState.toggleKey = 0   // pintasan keyboard dihapus
@@ -100,7 +100,7 @@ object Store {
 
     fun saveVirtualCursor(c: Context, on: Boolean) {
         RiffState.virtualCursor = on
-        p(c).edit().putBoolean("vcursor", on).apply()
+        p(c).edit().putBoolean("vcursor2", on).apply()
     }
 
     fun saveMouse(c: Context, key: String, v: Int) {

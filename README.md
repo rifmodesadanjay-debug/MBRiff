@@ -1,10 +1,17 @@
-# RiffMB v4.0
+# RiffMB v4.1
 Main game Android pakai keyboard dan mouse fisik (butuh Shizuku).
 
-1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v4.0.apk`).
+1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v4.1.apk`).
 2. Pasang Shizuku, jalankan lewat Debugging nirkabel.
 3. Buka RiffMB, ketuk kartu Persiapan sampai semua centang (izin Shizuku, overlay, akses penggunaan).
 4. Tambah game, Mulai game. Ketuk tab RiffMB di tepi atas untuk membuka menu.
+
+## Baru di 4.1 (belum dibuild / diuji)
+- Kamera diproses langsung di proses Shizuku, dikirim sampai 250 Hz, area geser lebih luas.
+- Kursor bawaan HP jadi pilihan awal: tampil di atas notifikasi dan panel kontrol.
+- Perbaikan: tombol panah sensitivitas di editor sekarang berpengaruh.
+- Perbaikan: ketukan / putaran roda yang cepat tidak lagi menyatu.
+- Perbaikan: ganti jenis kursor langsung berlaku; Hapus membatalkan permintaan tombol.
 
 ## Baru di 4.0 (belum dibuild / diuji)
 - Gerakan kamera selaras dengan frame layar dan lebih jarang mengulang dari tengah.

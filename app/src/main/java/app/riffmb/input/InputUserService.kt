@@ -23,6 +23,9 @@ class InputUserService : IInput.Stub() {
     @Volatile private var refused = 0
     @Volatile private var error = "-"
 
+    val pad = LookPad(::touch)
+    override fun look(cfg: FloatArray) = pad.configure(cfg)
+
     override fun status(): String = "Perangkat input terbuka: ${opened.size}\nEvent terbaca: $events\n" +
         "Sentuhan terkirim: $sent, ditolak: $refused\nGalat input: $error"
 

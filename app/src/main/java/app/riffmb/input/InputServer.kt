@@ -27,12 +27,16 @@ object InputServer {
         send("R")
         input.start(object : IEvents.Stub() {
             override fun onEvent(type: Int, code: Int, value: Int) {
-                send("E $type $code $value", type == 0)
+                // Gerak mouse untuk kamera ditangani di sini, tidak diteruskan ke aplikasi
+                if (type == 2 && code <= 1 && input.pad.move(code, value)) return
+                if (type == 0 && input.pad.sync()) return
+                send("E $type $code $value", type != 2 || code > 1)
             }
         })
         thread {
             while (true) {
                 send("X " + input.status().replace('\n', '|'))
+                send("P " + input.pad.takeRate())
                 Thread.sleep(1000)
             }
         }
@@ -41,12 +45,14 @@ object InputServer {
                 val p = line.split(' ')
                 when (p[0]) {
                     "G" -> input.grab(p[1] == "1")
+                    "L" -> input.look(p.drop(1).map { it.toFloat() }.toFloatArray())
                     "T" -> input.touch(p[1].toInt(), p[2].toInt(), p[3].toFloat(), p[4].toFloat())
                 }
             }
         } catch (e: Exception) {
             System.err.println("server: $e")
         }
+        input.look(FloatArray(0))   // jangan tinggalkan jari kamera menempel
         exitProcess(0)   // menutup perangkat input sekaligus melepas mouse
     }
 }

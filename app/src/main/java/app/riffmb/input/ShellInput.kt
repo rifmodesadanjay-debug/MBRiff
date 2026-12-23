@@ -35,6 +35,7 @@ class ShellInput(apk: String) : IInput.Stub() {
                             cb.onEvent(p[1].toInt(), p[2].toInt(), p[3].toInt())
                         }
                         line.startsWith("X ") -> info = line.substring(2).replace('|', '\n')
+                        line.startsWith("P ") -> RiffState.rate = maxOf(RiffState.rate, line.substring(2).toInt())
                         line == "R" -> ready()
                     }
                 }
@@ -51,6 +52,7 @@ class ShellInput(apk: String) : IInput.Stub() {
     override fun start(cb: IEvents) { }
     override fun grab(on: Boolean) = send("G " + if (on) "1" else "0")
     override fun touch(action: Int, slot: Int, x: Float, y: Float) = send("T $action $slot $x $y")
+    override fun look(cfg: FloatArray) = send(("L " + cfg.joinToString(" ")).trim())
     override fun status(): String = info
     override fun destroy() {
         try { writer.close() } catch (e: Exception) { }
