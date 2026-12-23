@@ -116,6 +116,7 @@ class Overlay(private val svc: RiffService) {
         slider("Ukuran", "lsize", 0.6f, 1.6f, Store.logoSize(svc))
         slider("Kepekatan", "lalpha", 0.2f, 0.8f, Store.logoAlpha(svc))
         box.addView(Ui.text(svc, "Diagnosa\n" + svc.diagnosis(), 12f, Ui.MUTED).apply { setPadding(0, dp(14), 0, 0) })
+        box.addView(chip("Salin log") { svc.copyLog() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         box.addView(chip("\u2039  Kembali") { showMenu() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         openPanel(box, false)
     }

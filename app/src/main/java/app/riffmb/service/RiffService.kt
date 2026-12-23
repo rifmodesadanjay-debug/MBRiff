@@ -103,6 +103,37 @@ class RiffService : Service() {
     private fun inputStatus(): String = try { remote?.status() ?: "Pembaca input: -" }
         catch (e: Exception) { "Pembaca input: $e" }
 
+    /** Paksa mulai ulang layanan input, lalu salin log sistem terkait ke papan klip. */
+    fun copyLog() {
+        android.widget.Toast.makeText(this, "Mengambil log, tunggu 8 detik...", android.widget.Toast.LENGTH_LONG).show()
+        if (remote == null) try {
+            Shizuku.unbindUserService(args, conn, true)
+            Shizuku.bindUserService(args, conn)
+        } catch (e: Exception) { watchError = e.toString() }
+        kotlin.concurrent.thread {
+            Thread.sleep(8000)
+            val log = try {
+                // newProcess bersifat privat di Shizuku API 13, jadi dipanggil lewat refleksi
+                val m = Shizuku::class.java.getDeclaredMethod("newProcess",
+                    Array<String>::class.java, Array<String>::class.java, String::class.java)
+                m.isAccessible = true
+                val cmd = "ps -A | grep -i riffmb; logcat -d -t 4000 2>&1 | " +
+                    "grep -iE 'riffmb|shizuku|userservice|AndroidRuntime|app_process' | tail -n 150"
+                val p = m.invoke(null, arrayOf("sh", "-c", cmd), null, null) as Process
+                val out = p.inputStream.bufferedReader().use { it.readText() }
+                p.destroy()
+                out.ifBlank { "(log kosong)" }
+            } catch (e: Exception) { "Gagal ambil log: ${e.cause ?: e}" }
+            handler.post {
+                val text = "RiffMB log\n${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}\n" +
+                    diagnosis() + "\n\n" + log
+                val cm = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("RiffMB log", text))
+                android.widget.Toast.makeText(this, "Log tersalin. Tempel di chat.", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun shizukuInfo(): String = try {
         if (!Shizuku.pingBinder()) "Server Shizuku: tidak jalan"
         else "Server Shizuku: v${Shizuku.getVersion()} uid ${Shizuku.getUid()}, izin ${if (Shizuku.checkSelfPermission() == 0) "ada" else "TIDAK ADA"}"
