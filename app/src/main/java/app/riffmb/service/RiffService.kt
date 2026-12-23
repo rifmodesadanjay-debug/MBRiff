@@ -58,7 +58,7 @@ class RiffService : Service() {
 
     private val events = object : IEvents.Stub() {
         override fun onEvent(type: Int, code: Int, value: Int) {
-            if (type == 100) wake.release() else handler.post { handle(type, code, value) }
+            handler.post { handle(type, code, value) }
         }
     }
     private val conn = object : ServiceConnection {
@@ -78,32 +78,24 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(9)
+            .daemon(false).processNameSuffix("input").version(10)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
     var slot = 1
     private var hidden = false
     private var resume = true
-    private var seen = false
-    private var firstRun = false
-    private var unknownSince = 0L
-    @Volatile private var byUsage = false
-    private var seenTop = false
     @Volatile private var running = true
 
-    private val wake = java.util.concurrent.Semaphore(0)
     @Volatile private var lastTop = "-"
     @Volatile private var lastCheck = 0L
-    @Volatile private var listenerOn = false
     @Volatile private var watchError = "-"
-    @Volatile private var step = "mulai"
 
     fun diagnosis(): String {
         val ago = if (lastCheck == 0L) "belum pernah" else "${(android.os.SystemClock.uptimeMillis() - lastCheck) / 1000} detik lalu"
-        return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nGame pernah terdeteksi: $seenTop\n" +
-            "Deteksi: ${if (byUsage) "Akses penggunaan" else "Shizuku"}\n${shizukuInfo()}\n" +
-            "Listener: $listenerOn\nCek terakhir: $ago\nGalat: $watchError\nLangkah: $step\nShizuku: ${if (remote != null) "tersambung" else "BELUM tersambung"}\n" +
+        return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nCek terakhir: $ago\n" +
+            "Akses penggunaan: ${if (Usage.allowed(this)) "ada" else "TIDAK ADA"}\nGalat: $watchError\n" +
+            "Kontrol (Shizuku): ${if (remote != null) "tersambung" else "BELUM tersambung"}\n${shizukuInfo()}\n" +
             "Pesan: ${RiffState.lastError ?: "-"}"
     }
 
@@ -123,69 +115,37 @@ class RiffService : Service() {
         } catch (e: Exception) { watchError = e.toString() }
     }
 
+    /** Cek aplikasi di depan hanya lewat Akses penggunaan; sekalian sambung ulang kontrol bila putus. */
     private fun watch() = kotlin.concurrent.thread {
-        var listening = false
-        var again = false
         var since = android.os.SystemClock.uptimeMillis()
         while (running) {
-            // Listener memicu cek seketika; jeda hanya cadangan
-            val wait = if (again) 250L else if (!byUsage && listening && seenTop) 3000L else 500L
-            again = wake.tryAcquire(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
-            wake.drainPermits()
-            val r = remote
+            Thread.sleep(500)
             val now = android.os.SystemClock.uptimeMillis()
-            if (r == null) {
-                step = "menunggu layanan Shizuku"
-                listening = false; listenerOn = false
-                if (now - since >= 6000) { since = now; handler.post { rebind() } }
-            } else since = now
+            if (remote != null) since = now
+            else if (now - since >= 6000) { since = now; handler.post { rebind() } }
             val g = game ?: continue
             try {
-                if (r != null && !listening) { step = "pasang listener"; listening = r.watchTasks(); listenerOn = listening }
-                step = "baca layar"
-                byUsage = Usage.allowed(this)
-                val top = if (byUsage) Usage.top(this) else r?.topApp() ?: continue
-                step = "cek game"
-                val alive: Boolean? = r?.alive(g)
-                step = if (r == null) "menunggu layanan Shizuku" else "selesai"
-                lastTop = top; lastCheck = android.os.SystemClock.uptimeMillis()
-                handler.post { if (running && g == game) onTop(top, alive) }
+                val top = Usage.top(this)
+                lastTop = top; lastCheck = now
+                handler.post { if (running && g == game) onTop(top) }
             } catch (e: Exception) { watchError = e.toString() }
         }
     }
 
-    /** alive = null artinya belum bisa dicek (Shizuku belum tersambung). */
-    private fun onTop(top: String, alive: Boolean?) {
-        if (alive == true) seen = true
-        else if (alive == false && seen && top != game) { stopSelf(); return }
+    private fun onTop(top: String) {
         if (top.isEmpty()) return
-        // Layar utama HP atau RiffMB sendiri = pasti sudah keluar dari game
-        val away = top == packageName || top == homeApp
-        val now = android.os.SystemClock.uptimeMillis()
-        awaySince = if (!away) 0L else if (awaySince == 0L) now else awaySince
-        unknownSince = if (top == game || away) 0L else if (unknownSince == 0L) now else unknownSince
-        if (top == game) seenTop = true
-        // Tanpa Akses penggunaan: ROM bisa melaporkan nama lain, +-5 detik anggap game di depan
-        val front = top == game || (!byUsage && !seenTop && unknownSince != 0L && now - unknownSince >= 5000)
+        val front = top == game
         if (front && hidden) {
             hidden = false
             ui.showBubble()
             setActive(resume)
-            if (firstRun) { firstRun = false; openEditor() }
-        } else if (!front && !hidden && (byUsage || seenTop || away)) {
+        } else if (!front && !hidden) {
             if (editing) closeEditor(false)
             resume = RiffState.active
             hidden = true
             setActive(false)
             ui.hideAll()
-        } else if (hidden && away && now - awaySince >= 1600) {
-            ui.hideAll()   // keluar sebelum game sempat terdeteksi
         }
-    }
-
-    private var awaySince = 0L
-    private val homeApp by lazy {
-        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName ?: ""
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) { stopSelf() }
@@ -273,15 +233,12 @@ class RiffService : Service() {
         measure()
         game = pkg
         RiffState.game = pkg
-        slot = 1; hidden = true; resume = true; seen = false; seenTop = false; unknownSince = 0L; awaySince = 0L
-        firstRun = !Store.hasProfile(this, pkg)
+        slot = 1; hidden = true; resume = true
         ui.hideAll()
         setActive(false)
         profile = Store.loadProfile(this, pkg)
         compile()
         Usage.reset()
-        byUsage = Usage.allowed(this)
-        if (!byUsage) ui.showBubble()
         return START_NOT_STICKY
     }
 
