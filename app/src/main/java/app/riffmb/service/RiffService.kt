@@ -90,7 +90,7 @@ class RiffService : Service() {
 
     private fun watch() = kotlin.concurrent.thread {
         while (running) {
-            Thread.sleep(1000)
+            Thread.sleep(400)
             val r = remote ?: continue
             val g = game ?: continue
             try {
@@ -104,23 +104,33 @@ class RiffService : Service() {
     private fun onTop(top: String, alive: Boolean) {
         if (alive) seen = true
         else if (seen && top != game) { stopSelf(); return }
-        // Kalau ROM tidak memberi tahu aplikasi depan, anggap game di depan setelah 5 kali cek
-        unknown = if (top == game) 0 else unknown + 1
-        val fallback = hidden && !seenTop && unknown >= 5
-        if (!fallback && (top.isEmpty() || (!seenTop && top != game))) return
+        if (top.isEmpty()) return
+        // Layar utama HP atau RiffMB sendiri = pasti sudah keluar dari game
+        val away = top == packageName || top == homeApp
+        awayCount = if (away) awayCount + 1 else 0
+        unknown = if (top == game || away) 0 else unknown + 1
         if (top == game) seenTop = true
-        if (top != game && !hidden) {
+        // ROM yang melaporkan nama lain: setelah +-5 detik anggap game di depan
+        val front = top == game || (!seenTop && !away && unknown >= 12)
+        if (front && hidden) {
+            hidden = false
+            ui.showBubble()
+            setActive(resume)
+            if (firstRun) { firstRun = false; openEditor() }
+        } else if (!front && !hidden && (seenTop || away)) {
             if (editing) closeEditor(false)
             resume = RiffState.active
             hidden = true
             setActive(false)
             ui.hideAll()
-        } else if ((top == game || fallback) && hidden) {
-            hidden = false
-            ui.showBubble()
-            setActive(resume)
-            if (firstRun) { firstRun = false; openEditor() }
+        } else if (hidden && awayCount == 4) {
+            ui.hideAll()   // keluar sebelum game sempat terdeteksi
         }
+    }
+
+    private var awayCount = 0
+    private val homeApp by lazy {
+        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName ?: ""
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) { stopSelf() }

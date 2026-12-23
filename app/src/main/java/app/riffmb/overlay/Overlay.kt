@@ -58,15 +58,15 @@ class Overlay(private val svc: RiffService) {
         refreshLabels()
         if (bubble != null) return
         val v = FrameLayout(svc)
-        v.addView(LogoView(svc, circle = true, crop = true), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        val p = params(dp(64), dp(30))
+        v.addView(LogoView(svc, circle = true, crop = true), FrameLayout.LayoutParams(logoPx(22), logoPx(22), Gravity.CENTER))
+        val p = params(logoPx(64), logoPx(30))
         p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE   // tetap di bawah bilah status
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.x = Store.bubbleX(svc, 0)
         p.y = Store.bubbleY(svc, 0)
         shapeBubble(v, p.y)
         v.setOnTouchListener(DragListener(p, v))
-        p.alpha = 0.8f   // Android 12+: jendela overlay lebih pekat dari 0.8 membuat sentuhan di bawahnya diblokir
+        p.alpha = Store.logoAlpha(svc)   // maks 0.8, Android 12+: jendela overlay lebih pekat dari 0.8 membuat sentuhan di bawahnya diblokir
         try {
             wm.addView(v, p)
             bubble = v
@@ -78,6 +78,45 @@ class Overlay(private val svc: RiffService) {
             Toast.makeText(svc, RiffState.lastError, Toast.LENGTH_LONG).show()
         }
         RiffState.changed()
+    }
+
+    private fun logoPx(base: Int) = (dp(base) * Store.logoSize(svc)).toInt()
+
+    private fun applyLogo() {
+        val v = bubble as? FrameLayout ?: return
+        val p = bubbleLp ?: return
+        p.width = logoPx(64); p.height = logoPx(30); p.alpha = Store.logoAlpha(svc)
+        v.getChildAt(0).layoutParams = FrameLayout.LayoutParams(logoPx(22), logoPx(22), Gravity.CENTER)
+        try { wm.updateViewLayout(v, p) } catch (e: Exception) { }
+    }
+
+    private fun logoMenu() {
+        hideMenu()
+        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14)) }
+        box.addView(Ui.text(svc, "Logo melayang", 19f, Ui.TEXT, true))
+        fun slider(title: String, key: String, lo: Float, hi: Float, now: Float) {
+            val label = Ui.text(svc, "", 14f, Ui.TEXT).apply { setPadding(0, dp(12), 0, 0) }
+            fun show(v: Float) { label.text = "$title: %.0f%%".format(v * 100) }
+            show(now)
+            val bar = SeekBar(svc)
+            bar.max = 100
+            bar.progress = ((now - lo) / (hi - lo) * 100).toInt()
+            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val v = lo + (hi - lo) * p / 100f
+                    Store.saveLogo(svc, key, v); show(v); applyLogo()
+                }
+                override fun onStartTrackingTouch(s: SeekBar?) {}
+                override fun onStopTrackingTouch(s: SeekBar?) {}
+            })
+            box.addView(label)
+            box.addView(bar, LinearLayout.LayoutParams(-1, dp(44)))
+        }
+        slider("Ukuran", "lsize", 0.6f, 1.6f, Store.logoSize(svc))
+        slider("Kepekatan", "lalpha", 0.2f, 0.8f, Store.logoAlpha(svc))
+        box.addView(chip("\u2039  Kembali") { showMenu() }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        openPanel(box, false)
     }
 
     fun hideBubble() {
@@ -221,6 +260,7 @@ class Overlay(private val svc: RiffService) {
                     toggleSub("Kursor", "Nyala", "Mati", RiffState.cursorOn) { if (it && !RiffState.active) svc.setActive(true); if (it != RiffState.cursorOn) svc.toggleCursor() } },
                 "Aa\nLabel" to {
                     toggleSub("Label tombol", "Tampil", "Sembunyi", Store.labels(svc)) { Store.setLabels(svc, it); refreshLabels() } },
+                "\u25C9\nLogo" to { logoMenu() },
                 "\u23FB\nMatikan" to { subMenu("Matikan RiffMB?", listOf(Triple("Ya, matikan", false, { svc.stopSelf() }))) })
             var row = LinearLayout(svc)
             tiles.forEachIndexed { i, tile ->

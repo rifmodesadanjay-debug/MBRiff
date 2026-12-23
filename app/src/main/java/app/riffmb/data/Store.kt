@@ -124,6 +124,10 @@ object Store {
         saveKeys(c)
     }
 
+    fun logoSize(c: Context) = p(c).getFloat("lsize", 1f)
+    fun logoAlpha(c: Context) = p(c).getFloat("lalpha", 0.8f)
+    fun saveLogo(c: Context, key: String, v: Float) { p(c).edit().putFloat(key, v).apply() }
+
     fun labels(c: Context) = p(c).getBoolean("labels", false)
     fun setLabels(c: Context, on: Boolean) { p(c).edit().putBoolean("labels", on).apply() }
 
