@@ -105,8 +105,9 @@ class RiffService : Service() {
         if (alive) seen = true
         else if (seen && top != game) { stopSelf(); return }
         // Kalau ROM tidak memberi tahu aplikasi depan, anggap game di depan setelah 5 kali cek
-        unknown = if (top.isEmpty()) unknown + 1 else 0
-        if (top.isEmpty() && !(hidden && !seenTop && unknown >= 5)) return
+        unknown = if (top == game) 0 else unknown + 1
+        val fallback = hidden && !seenTop && unknown >= 5
+        if (!fallback && (top.isEmpty() || (!seenTop && top != game))) return
         if (top == game) seenTop = true
         if (top != game && !hidden) {
             if (editing) closeEditor(false)
@@ -114,7 +115,7 @@ class RiffService : Service() {
             hidden = true
             setActive(false)
             ui.hideAll()
-        } else if ((top == game || top.isEmpty()) && hidden) {
+        } else if ((top == game || fallback) && hidden) {
             hidden = false
             ui.showBubble()
             setActive(resume)
@@ -187,6 +188,7 @@ class RiffService : Service() {
         firstRun = !Store.hasProfile(this, pkg)
         ui.hideAll()
         setActive(false)
+        ui.showBubble()
         profile = Store.loadProfile(this, pkg)
         compile()
         return START_NOT_STICKY

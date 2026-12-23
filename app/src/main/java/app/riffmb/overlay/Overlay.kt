@@ -59,11 +59,8 @@ class Overlay(private val svc: RiffService) {
         if (bubble != null) return
         val v = FrameLayout(svc)
         v.addView(LogoView(svc, circle = true, crop = true), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-        val p = params(dp(56), dp(28), WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
-        if (android.os.Build.VERSION.SDK_INT >= 30) {   // boleh menempel di tepi paling atas
-            p.fitInsetsTypes = 0
-            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-        }
+        val p = params(dp(64), dp(30))
+        p.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE   // tetap di bawah bilah status
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.x = Store.bubbleX(svc, 0)
         p.y = Store.bubbleY(svc, 0)
@@ -112,7 +109,7 @@ class Overlay(private val svc: RiffService) {
     private fun shapeBubble(v: View, y: Int) {
         val r = dp(16).toFloat()
         val top = if (y <= 0) 0f else r
-        v.background = Ui.corners(0xFF000000.toInt(), top, top, r, r)
+        v.background = Ui.corners(Ui.SURFACE, top, top, r, r).apply { setStroke(dp(1), Ui.PINK) }
     }
 
     private inner class DragListener(val p: WindowManager.LayoutParams, val v: View) : View.OnTouchListener {
@@ -218,7 +215,7 @@ class Overlay(private val svc: RiffService) {
                 "\u2328\nEdit keymap" to { hideMenu(); svc.openEditor() },
                 "\u2630\nProfil ${svc.slot}" to { svc.nextProfile(); showMenu() },
                 "\uD83D\uDDB1\nPengaturan Mouse" to { showMenu(true) },
-                (if (RiffState.active) "\u23F8\nJeda (${keyName(RiffState.toggleKey)})" else "\u25B6\nMulai (${keyName(RiffState.toggleKey)})") to { svc.setActive(!RiffState.active); showMenu() },
+                (if (RiffState.active) "\u23F8\nJeda" else "\u25B6\nMulai") to { svc.setActive(!RiffState.active); showMenu() },
                 (if (RiffState.cursorOn) "\u2316\nKursor: nyala" else "\u2316\nKursor: mati") to { hideMenu(); svc.toggleCursor() },
                 (if (Store.labels(svc)) "Aa\nLabel: nyala" else "Aa\nLabel: mati") to { Store.setLabels(svc, !Store.labels(svc)); refreshLabels(); showMenu() },
                 "\u23FB\nMatikan" to { svc.stopSelf() })

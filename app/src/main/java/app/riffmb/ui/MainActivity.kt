@@ -124,8 +124,7 @@ class MainActivity : Activity() {
         val sv = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
         val page = when (tab) {
             0 -> gamesPage()
-            1 -> settingsPage()
-            else -> guidePage()
+            else -> settingsPage()
         }
         sv.addView(page)
         scroller = sv
@@ -199,7 +198,6 @@ class MainActivity : Activity() {
         }
         tabBtn("\u25B6  Game", 0)
         tabBtn("\u2699  Pengaturan", 1)
-        tabBtn("?  Panduan", 2)
         return row
     }
 
@@ -472,108 +470,10 @@ class MainActivity : Activity() {
     private fun settingsPage(): View {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(24)) }
 
-        col.addView(section("Pintasan keyboard"))
-        val keys = Ui.card(this)
-        keys.addView(keyRow("Mulai / jeda mapping", RiffState.toggleKey) { RiffState.toggleKey = it })
-        keys.addView(keyRow("Buka menu RiffMB", RiffState.menuKey) { RiffState.menuKey = it })
-        keys.addView(keyRow("Kursor (tahan)", RiffState.cursorKey) { RiffState.cursorKey = it })
-        keys.addView(keyRow("Ganti profil 1/2/3", RiffState.profileKey) { RiffState.profileKey = it })
-        keys.addView(Ui.pill(this, "Kembalikan pintasan bawaan", Ui.BG, Ui.TEXT, 13f).apply {
-            setOnClickListener { Store.resetKeys(this@MainActivity); refresh() }
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(8) })
-        col.addView(keys)
-
         col.addView(Ui.text(this, "Aktivasi lewat Shizuku.\nRiffMB v${versionName()}", 12f, Ui.MUTED).apply { setPadding(0, dp(28), 0, 0); setLineSpacing(0f, 1.3f) })
         return col
     }
 
-    /** Baris pintasan: judul, tombol kecil berisi nama tombol, ketuk untuk mengganti. */
-    private fun keyRow(title: String, code: Int, set: (Int) -> Unit): View {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(6))
-        }
-        row.addView(Ui.text(this, title, 15f, Ui.TEXT, true), LinearLayout.LayoutParams(0, WRAP, 1f))
-        row.addView(Ui.pill(this, keyName(code), Ui.BG, Ui.AMBER, 13f).apply {
-            setOnClickListener {
-                captureKey(title) { k ->
-                    val taken = listOf(RiffState.toggleKey, RiffState.menuKey, RiffState.cursorKey, RiffState.profileKey)
-                    if (k != code && k in taken) toast("Tombol itu sudah dipakai pintasan lain")
-                    else { set(k); Store.saveKeys(this@MainActivity); refresh() }
-                }
-            }
-        })
-        return row
-    }
-
-    private fun captureKey(title: String, onKey: (Int) -> Unit) {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(Ui.text(this, title, 19f, Ui.TEXT, true))
-        box.addView(Ui.text(this, "Tekan tombol di keyboard fisik...\nEsc untuk batal.", 14f, Ui.AMBER).apply { setPadding(0, dp(12), 0, dp(6)) })
-        val d = sheet(box)
-        d.setOnKeyListener { dlg, code, ev ->
-            if (ev.action != KeyEvent.ACTION_DOWN || code == KeyEvent.KEYCODE_BACK) {
-                false
-            } else {
-                dlg.dismiss()
-                if (code != KeyEvent.KEYCODE_ESCAPE) onKey(code)
-                true
-            }
-        }
-        showSheet(d)
-    }
-
     private fun section(s: String): View =
         Ui.text(this, s, 16f, Ui.TEXT, true).apply { setPadding(0, dp(20), 0, dp(10)) }
-
-    // ---------------- Halaman Panduan ----------------
-
-    private fun guidePage(): View {
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), dp(24)) }
-        val t = keyName(RiffState.toggleKey)
-        val m = keyName(RiffState.menuKey)
-        val c = keyName(RiffState.cursorKey)
-        val pf = keyName(RiffState.profileKey)
-
-        fun info(title: String, body: String) {
-            val card = Ui.card(this)
-            card.addView(Ui.text(this, title, 16f, Ui.TEXT, true).apply { setPadding(0, 0, 0, dp(6)) })
-            card.addView(Ui.text(this, body, 13f, Ui.MUTED).apply { setLineSpacing(0f, 1.3f) })
-            col.addView(card)
-        }
-        col.addView(section("Mulai cepat"))
-        info("5 langkah",
-            "1. Pasang Shizuku, jalankan lewat Debugging nirkabel.\n" +
-            "2. Buka RiffMB, ketuk kartu Persiapan sampai semua centang.\n" +
-            "3. Colok mouse dan keyboard (OTG atau Bluetooth).\n" +
-            "4. Tambah game, ketuk Mulai game.\n" +
-            "5. Ketuk ikon R melayang atau tekan $m untuk menu dan Edit keymap.")
-        info("Pintasan saat main",
-            "$t  mulai / jeda mapping\n$m  buka menu RiffMB\n$c (tahan)  nyalakan kursor\n$pf  ganti profil 1/2/3\n" +
-            "Ikon R: ketuk untuk menu, seret untuk pindah.\n" +
-            "Notifikasi RiffMB punya tombol Matikan.")
-        info("Kursor",
-            "Tahan $c, kamera berhenti dan kursor RiffMB muncul. Klik kiri menyentuh layar di posisi kursor, " +
-            "tahan lalu geser untuk menyeret, roda mouse menggeser daftar. Lepas $c untuk kembali ke kamera. " +
-            "Semua setelan mouse ada di ikon R > Pengaturan Mouse.")
-        info("Jenis tombol di editor",
-            "Joystick: 4 tombol arah (biasanya WASD).\n" +
-            "FPS Look: gerak mouse jadi geser kamera.\n" +
-            "Sentuh: satu tombol keyboard atau klik mouse jadi ketukan di titik layar.\n" +
-            "Mengetik: ketuk kolom chat lalu mapping berhenti supaya kamu bisa mengetik, tekan $t untuk lanjut.")
-        info("Mode tombol Sentuh",
-            "Tahan: ditekan selama tombol ditahan.\n" +
-            "Ketuk sekali: satu ketukan per tekan.\n" +
-            "Buka tas/peta: ketuk lalu kursor menyala.\n" +
-            "Toggle: tekan sekali = tahan, tekan lagi = lepas (cocok untuk lari otomatis).\n" +
-            "Turbo: mengetuk berulang selama ditahan (tembak cepat).\n" +
-            "Roda mouse atas/bawah juga bisa dipasang ke tombol Sentuh.")
-        info("Kalau ada masalah",
-            "Game berat saat kursor tampil: pilih Bentuk kursor: Sembunyi di menu Pengaturan Mouse.\n" +
-            "Mapping tidak jalan: pastikan kartu Persiapan semua centang dan Shizuku masih aktif (cek lagi setelah HP restart).\n" +
-            "Kamera terlalu cepat atau lambat: ubah di Edit keymap > Kamera > Setelan.\n" +
-            "Tombol salah tempat: buka Edit keymap, seret tombol ke posisi yang benar.")
-        return col
-    }
 }

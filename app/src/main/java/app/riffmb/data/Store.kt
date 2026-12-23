@@ -65,10 +65,10 @@ object Store {
         RiffState.virtualCursor = s.getBoolean("vcursor", true)
         RiffState.cursorShape = s.getInt("cshape", if (s.getBoolean("cvisible", true)) 0 else 3)
         RiffState.cursorColor = s.getInt("ccolor", 0)
-        RiffState.toggleKey = s.getInt("k_toggle", KeyEvent.KEYCODE_F1)
-        RiffState.menuKey = s.getInt("k_menu", KeyEvent.KEYCODE_F2)
-        RiffState.cursorKey = s.getInt("k_cursor", KeyEvent.KEYCODE_ALT_LEFT)
-        RiffState.profileKey = s.getInt("k_profile", KeyEvent.KEYCODE_F3)
+        RiffState.toggleKey = 0   // pintasan keyboard dihapus
+        RiffState.menuKey = 0   // pintasan keyboard dihapus
+        RiffState.cursorKey = 0   // pintasan keyboard dihapus
+        RiffState.profileKey = 0   // pintasan keyboard dihapus
     }
 
     fun saveSens(c: Context, v: Float) {
