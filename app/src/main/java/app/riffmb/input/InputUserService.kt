@@ -75,6 +75,9 @@ class InputUserService : IInput.Stub() {
     }
 
     override fun topApp(): String {
+        // Jendela yang sedang fokus = yang benar-benar tampil di layar
+        val win = sh("dumpsys window | grep -m1 mCurrentFocus")
+        Regex(" ([A-Za-z0-9_.]+)/").find(win)?.let { return it.groupValues[1] }
         focused()?.let { return it }
         val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity|ResumedActivity:'")
         return Regex(" ([A-Za-z0-9_.]+)/").find(line)?.groupValues?.get(1) ?: ""

@@ -77,7 +77,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(6)
+            .daemon(false).processNameSuffix("input").version(7)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -91,6 +91,16 @@ class RiffService : Service() {
     @Volatile private var running = true
 
     private val wake = java.util.concurrent.Semaphore(0)
+    @Volatile private var lastTop = "-"
+    @Volatile private var lastCheck = 0L
+    @Volatile private var listenerOn = false
+    @Volatile private var watchError = "-"
+
+    fun diagnosis(): String {
+        val ago = if (lastCheck == 0L) "belum pernah" else "${(android.os.SystemClock.uptimeMillis() - lastCheck) / 1000} detik lalu"
+        return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nGame pernah terdeteksi: $seenTop\n" +
+            "Listener: $listenerOn\nCek terakhir: $ago\nGalat: $watchError"
+    }
 
     private fun watch() = kotlin.concurrent.thread {
         var listening = false
@@ -103,11 +113,12 @@ class RiffService : Service() {
             val r = remote ?: continue
             val g = game ?: continue
             try {
-                if (!listening) listening = r.watchTasks()
+                if (!listening) { listening = r.watchTasks(); listenerOn = listening }
                 val top = r.topApp()
                 val alive = r.alive(g)
+                lastTop = top; lastCheck = android.os.SystemClock.uptimeMillis()
                 handler.post { if (running && g == game) onTop(top, alive) }
-            } catch (e: Exception) { }
+            } catch (e: Exception) { watchError = e.toString() }
         }
     }
 
