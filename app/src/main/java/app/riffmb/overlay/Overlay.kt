@@ -213,12 +213,14 @@ class Overlay(private val svc: RiffService) {
                     })
                 }, LinearLayout.LayoutParams(-1, dp(44)))
             }
-            addBtn(box, "Jenis kursor: " + (if (RiffState.virtualCursor) "RiffMB" else "Sistem HP"), false) {
-                Store.saveVirtualCursor(svc, !RiffState.virtualCursor); svc.cursorTypeChanged(); showMenu(true)
+            if (CursorAccess.instance == null) {
+                box.addView(Ui.text(svc, "Kursor masih tertutup panel notifikasi. Ketuk tombol di bawah sekali saja.", 12f, Ui.MUTED)
+                    .apply { setPadding(0, dp(6), 0, dp(6)) })
+                addBtn(box, "Tampilkan di atas notifikasi", true) { hideMenu(); svc.enableTopCursor() }
+            } else {
+                box.addView(Ui.text(svc, "Kursor tampil di atas notifikasi dan panel kontrol.", 12f, Ui.MUTED)
+                    .apply { setPadding(0, dp(6), 0, dp(6)) })
             }
-            box.addView(Ui.text(svc, if (RiffState.virtualCursor) "Kursor RiffMB agak tembus pandang dan tertutup panel notifikasi (batasan Android)."
-                else "Kursor bawaan HP: tampil di atas notifikasi dan panel kontrol. Kecepatannya diatur di Setelan HP.", 12f, Ui.MUTED)
-                .apply { setPadding(0, dp(6), 0, dp(6)) })
             if (RiffState.virtualCursor) {
                 slider("Kecepatan kursor", 0.2f, 6f, RiffState.cursorSpeed) { Store.saveCursorSpeed(svc, it) }
                 slider("Ukuran kursor", 0.6f, 2.5f, RiffState.cursorSize) { Store.saveCursorSize(svc, it); refreshCursor() }
@@ -343,6 +345,7 @@ class Overlay(private val svc: RiffService) {
 
     private var cursor: CursorView? = null
     private var cursorLp: WindowManager.LayoutParams? = null
+    private var cursorWm: WindowManager? = null   // pemilik jendela kursor saat ini
     private var curPx = 0f
     private var curPy = 0f
     private var curQueued = false
@@ -350,7 +353,11 @@ class Overlay(private val svc: RiffService) {
     fun showCursor(x: Float, y: Float) {
         curPx = x; curPy = y
         if (cursor != null) { applyCursor(); return }
-        val v = CursorView(svc, dp(26) * RiffState.cursorSize)
+        // Lewat aksesibilitas: di atas panel sistem dan boleh pekat penuh
+        val acc = CursorAccess.instance
+        val host: Context = acc ?: svc
+        val hostWm = host.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val v = CursorView(host, dp(26) * RiffState.cursorSize)
         val size = (v.s + v.pad * 2).toInt()
         val p = params(size, size,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
@@ -360,9 +367,11 @@ class Overlay(private val svc: RiffService) {
         }
         p.x = (x - v.pad).toInt()
         p.y = (y - v.pad).toInt()
-        p.alpha = 0.8f
+        if (acc != null) p.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        p.alpha = if (acc != null) 1f else 0.8f
         try {
-            wm.addView(v, p)
+            hostWm.addView(v, p)
+            cursorWm = hostWm
             cursor = v
             cursorLp = p
         } catch (e: Exception) {
@@ -383,16 +392,19 @@ class Overlay(private val svc: RiffService) {
         val p = cursorLp ?: return
         p.x = (curPx - v.pad).toInt()
         p.y = (curPy - v.pad).toInt()
-        try { wm.updateViewLayout(v, p) } catch (e: Exception) { }
+        try { cursorWm?.updateViewLayout(v, p) } catch (e: Exception) { }
     }
 
     fun hideCursor() {
-        safeRemove(cursor)
+        cursor?.let { try { cursorWm?.removeView(it) } catch (e: Exception) { } }
+        cursorWm = null
         cursor = null
         cursorLp = null
     }
 
-    /** Ukuran kursor berubah: gambar ulang di posisi yang sama. */
+    fun rehostCursor() = refreshCursor()
+
+    /** Gambar ulang di posisi yang sama (ukuran atau lapisan berubah). */
     private fun refreshCursor() {
         if (cursor == null) return
         val x = curPx

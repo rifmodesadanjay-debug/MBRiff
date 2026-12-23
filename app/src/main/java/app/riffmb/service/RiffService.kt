@@ -560,11 +560,37 @@ class RiffService : Service() {
         RiffState.changed()
     }
 
-    fun cursorTypeChanged() {
-        if (!free) return
-        if (RiffState.virtualCursor) startCursor() else stopCursor()
-        try { remote?.grab(RiffState.virtualCursor) } catch (e: Exception) { }
+    /** Nyalakan layanan aksesibilitas kursor lewat Shizuku; kalau gagal, buka Setelan. */
+    fun enableTopCursor() {
+        fun run(cmd: String): String {
+            val p = shizukuShell(cmd)
+            val out = p.inputStream.bufferedReader().use { it.readText() }
+            p.waitFor(); p.destroy()
+            return out.trim()
+        }
+        val me = "$packageName/${CursorAccess::class.java.name}"
+        kotlin.concurrent.thread {
+            try {
+                // Layanan aksesibilitas lain yang sudah menyala dipertahankan
+                val list = run("settings get secure enabled_accessibility_services")
+                    .split(':').filter { it.isNotBlank() && it != "null" && it != me } + me
+                run("settings put secure enabled_accessibility_services '${list.joinToString(":")}'")
+                run("settings put secure accessibility_enabled 1")
+            } catch (e: Exception) { RiffState.lastError = "Aksesibilitas: ${e.cause ?: e}" }
+            handler.postDelayed({
+                if (CursorAccess.instance != null) toast("Kursor sekarang tampil di atas notifikasi")
+                else {
+                    toast("Nyalakan manual: Aksesibilitas > Kursor RiffMB")
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (e: Exception) { }
+                }
+            }, 2000)
+        }
     }
+
+    private fun toast(s: String) = android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()
 
     private fun startCursor() {
         measure()

@@ -64,7 +64,7 @@ object Store {
         RiffState.sensY = s.getFloat("sensY", RiffState.sens)
         RiffState.cursorSpeed = s.getFloat("cspeed", 1.5f)
         RiffState.cursorSize = s.getFloat("csize", 1.0f)
-        RiffState.virtualCursor = s.getBoolean("vcursor2", false)
+        RiffState.virtualCursor = true   // kursor bawaan HP tidak dipakai
         RiffState.cursorShape = s.getInt("cshape", if (s.getBoolean("cvisible", true)) 0 else 3)
         RiffState.cursorColor = s.getInt("ccolor", 0)
         RiffState.toggleKey = 0   // pintasan keyboard dihapus
@@ -96,11 +96,6 @@ object Store {
     fun saveCursorSize(c: Context, v: Float) {
         RiffState.cursorSize = v
         p(c).edit().putFloat("csize", v).apply()
-    }
-
-    fun saveVirtualCursor(c: Context, on: Boolean) {
-        RiffState.virtualCursor = on
-        p(c).edit().putBoolean("vcursor2", on).apply()
     }
 
     fun saveMouse(c: Context, key: String, v: Int) {
