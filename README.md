@@ -1,10 +1,17 @@
-# RiffMB v4.2
+# RiffMB v4.3
 Main game Android pakai keyboard dan mouse fisik (butuh Shizuku).
 
-1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v4.2.apk`).
+1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v4.3.apk`).
 2. Pasang Shizuku, jalankan lewat Debugging nirkabel.
 3. Buka RiffMB, ketuk kartu Persiapan sampai semua centang (izin Shizuku, overlay, akses penggunaan).
 4. Tambah game, Mulai game. Ketuk tab RiffMB di tepi atas untuk membuka menu.
+
+## Baru di 4.3 (belum dibuild / diuji)
+- Mouse dikunci sebelum gerakan pertama; status kunci tampil di diagnosa.
+- Kamera: ruang geser hampir selayar, dan menunggu satu frame setelah jari baru diletakkan.
+- Kursor di lapisan Aksesibilitas digeser tanpa memindah jendela (lebih mulus).
+- Klik tengah mouse memunculkan / menyembunyikan kursor (kalau tidak dipakai tombol lain).
+- Perbaikan: label tombol tidak lagi bisa memblokir klik kursor.
 
 ## Baru di 4.2 (belum dibuild / diuji)
 - Selalu memakai kursor RiffMB; pilihan kursor bawaan HP dibuang.

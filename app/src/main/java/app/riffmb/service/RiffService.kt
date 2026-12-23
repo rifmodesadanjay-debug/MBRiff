@@ -107,7 +107,10 @@ class RiffService : Service() {
 
     fun diagnosis(): String {
         val ago = if (lastCheck == 0L) "belum pernah" else "${(android.os.SystemClock.uptimeMillis() - lastCheck) / 1000} detik lalu"
-        return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nCek terakhir: $ago\n" +
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+        return "Versi: $version\nKursor di atas panel: ${if (CursorAccess.instance != null) "AKTIF" else "TIDAK"}\n" +
+            "Mapping: ${if (RiffState.active) "nyala" else "jeda"}, mode kursor: ${if (free) "ya" else "tidak"}\n" +
+            "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nCek terakhir: $ago\n" +
             "Akses penggunaan: ${if (Usage.allowed(this)) "ada" else "TIDAK ADA"}\nGalat: $watchError\n" +
             "Kontrol (Shizuku): ${if (remote != null) "tersambung" else "BELUM tersambung"}\n${shizukuInfo()}\n" +
             "Input diterima app: $received\n${inputStatus()}\n" +
@@ -402,11 +405,11 @@ class RiffService : Service() {
             measure()
             val cx = px(l.x)
             val cy = py(l.y)
-            val halfW = maxOf(l.r * side() * 2.2f, 0.30f * scrW)   // ruang geser ke samping
-            val halfH = maxOf(l.r * side() * 2.2f, 0.36f * scrH)
+            // Jari boleh bergeser hampir selayar (menggeser lewat tombol tidak menekannya),
+            // supaya jarang diangkat dan diulang dari tengah
             cfg = floatArrayOf(cx, cy,
-                maxOf(cx - halfW, minOf(cx, 0.03f * scrW)), minOf(cx + halfW, maxOf(cx, 0.97f * scrW)),
-                maxOf(cy - halfH, minOf(cy, 0.04f * scrH)), minOf(cy + halfH, maxOf(cy, 0.96f * scrH)),
+                minOf(cx, 0.02f * scrW), maxOf(cx, 0.98f * scrW),
+                minOf(cy, 0.03f * scrH), maxOf(cy, 0.97f * scrH),
                 l.sx, l.sy, l.ac)
         }
         try { remote?.look(cfg) } catch (e: Exception) { }
@@ -420,6 +423,10 @@ class RiffService : Service() {
         }
         val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
         if (RiffState.active && value == 1 && look?.mouse == bit) { setFree(!free); return }
+        // Bawaan: klik tengah memunculkan / menyembunyikan kursor, selama tidak dipakai tombol lain
+        if (RiffState.active && value == 1 && bit == 4 && (look?.mouse ?: 0) == 0 && mouseMap[4].isNullOrEmpty()) {
+            setFree(!free); return
+        }
         if (!RiffState.active) return
         // Lepas tombol mapping selalu diteruskan, walau mode kursor sudah menyala
         if (value == 0) for (el in mouseMap[bit].orEmpty()) fire(el, false)

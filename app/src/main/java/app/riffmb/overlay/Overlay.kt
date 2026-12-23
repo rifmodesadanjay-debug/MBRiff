@@ -143,6 +143,7 @@ class Overlay(private val svc: RiffService) {
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         p.alpha = 0.6f
+        if (cursor != null && !cursorFull) v.visibility = View.GONE
         try { wm.addView(v, p); labels = v } catch (e: Exception) { }
     }
 
@@ -343,9 +344,11 @@ class Overlay(private val svc: RiffService) {
 
     // ---------------- Kursor virtual ----------------
 
-    private var cursor: CursorView? = null
+    private var cursor: View? = null       // jendela kursor
+    private var arrow: CursorView? = null  // gambar panahnya
     private var cursorLp: WindowManager.LayoutParams? = null
     private var cursorWm: WindowManager? = null   // pemilik jendela kursor saat ini
+    private var cursorFull = false   // jendela selayar, panah digeser di dalamnya
     private var curPx = 0f
     private var curPy = 0f
     private var curQueued = false
@@ -357,23 +360,35 @@ class Overlay(private val svc: RiffService) {
         val acc = CursorAccess.instance
         val host: Context = acc ?: svc
         val hostWm = host.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val v = CursorView(host, dp(26) * RiffState.cursorSize)
-        val size = (v.s + v.pad * 2).toInt()
-        val p = params(size, size,
+        val a = CursorView(host, dp(26) * RiffState.cursorSize)
+        val size = (a.s + a.pad * 2).toInt()
+        // Jendela selayar hanya aman di lapisan aksesibilitas (tidak memblokir sentuhan)
+        val full = acc != null
+        val v: View = if (full) FrameLayout(host).apply { addView(a, FrameLayout.LayoutParams(size, size)) } else a
+        val p = params(if (full) -1 else size, if (full) -1 else size,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             p.fitInsetsTypes = 0
             p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        p.x = (x - v.pad).toInt()
-        p.y = (y - v.pad).toInt()
-        if (acc != null) p.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        p.alpha = if (acc != null) 1f else 0.8f
+        if (full) {
+            p.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+            a.translationX = x - a.pad
+            a.translationY = y - a.pad
+        } else {
+            p.x = (x - a.pad).toInt()
+            p.y = (y - a.pad).toInt()
+        }
+        p.alpha = if (full) 1f else 0.8f
         try {
             hostWm.addView(v, p)
             cursorWm = hostWm
             cursor = v
+            arrow = a
             cursorLp = p
+            cursorFull = full
+            // Label + kursor biasa yang bertumpuk membuat Android memblokir klik
+            if (!full) labels?.visibility = View.GONE
         } catch (e: Exception) {
             RiffState.lastError = "Kursor gagal tampil: " + e.javaClass.simpleName
         }
@@ -389,9 +404,15 @@ class Overlay(private val svc: RiffService) {
 
     private fun applyCursor() {
         val v = cursor ?: return
+        val a = arrow ?: return
+        if (cursorFull) {
+            a.translationX = curPx - a.pad
+            a.translationY = curPy - a.pad
+            return
+        }
         val p = cursorLp ?: return
-        p.x = (curPx - v.pad).toInt()
-        p.y = (curPy - v.pad).toInt()
+        p.x = (curPx - a.pad).toInt()
+        p.y = (curPy - a.pad).toInt()
         try { cursorWm?.updateViewLayout(v, p) } catch (e: Exception) { }
     }
 
@@ -399,7 +420,9 @@ class Overlay(private val svc: RiffService) {
         cursor?.let { try { cursorWm?.removeView(it) } catch (e: Exception) { } }
         cursorWm = null
         cursor = null
+        arrow = null
         cursorLp = null
+        labels?.visibility = View.VISIBLE
     }
 
     fun rehostCursor() = refreshCursor()
@@ -681,7 +704,7 @@ class Overlay(private val svc: RiffService) {
             slider(tune, "Akselerasi", 0f, 20f, el.ac) { el.ac = it }
         }
         if (el.type == ElType.JOY) slider(tune, "Jalan pelan (Caps Lock)", 10f, 100f, el.walk) { el.walk = it }
-        slider(tune, "Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
+        if (!look) slider(tune, "Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
 
         val scroll = android.widget.ScrollView(svc).apply {
             background = android.graphics.drawable.InsetDrawable(Ui.rect(0xF5101122.toInt(), dp(18).toFloat(), Ui.LINE, dp(1)), dp(8))

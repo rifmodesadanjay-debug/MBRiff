@@ -74,10 +74,9 @@ class LookPad(private val touch: (action: Int, slot: Int, x: Float, y: Float) ->
 
     @Synchronized fun takeRate(): Int = peak.also { peak = 0 }
 
-    private fun schedule() {
+    private fun schedule(wait: Long = (lastEmit + STEP - System.nanoTime()).coerceIn(0L, STEP)) {
         if (scheduled || (dx == 0f && dy == 0f)) return
         scheduled = true
-        val wait = (lastEmit + STEP - System.nanoTime()).coerceIn(0L, STEP)
         exec.schedule(Runnable { emit() }, wait, TimeUnit.NANOSECONDS)
     }
 
@@ -95,20 +94,18 @@ class LookPad(private val touch: (action: Int, slot: Int, x: Float, y: Float) ->
         val my = (dy * cfg[7] * g).coerceIn(minY - cy, maxY - cy)
         lastEmit = now
 
-        if (!down) {
-            x = cx; y = cy
-            touch(0, slot, x, y)
-            down = true
-        }
+        // Gerakan yang dikirim di frame yang sama dengan jari baru sering dibuang game,
+        // jadi setelah meletakkan jari, tahan dulu satu frame (gerakan tetap dikumpulkan).
         val outside = x + mx < minX || x + mx > maxX || y + my < minY || y + my > maxY
-        if (outside && (x != cx || y != cy)) {
-            // Sampai tepi: angkat, taruh jari lain di tengah, gerakannya diteruskan 4 ms lagi
-            lift()
-            slot = if (slot == FIRST_SLOT) FIRST_SLOT + 1 else FIRST_SLOT
+        if (!down || (outside && (x != cx || y != cy))) {
+            if (down) {   // sampai tepi: angkat, pakai jari lain dari tengah
+                lift()
+                slot = if (slot == FIRST_SLOT) FIRST_SLOT + 1 else FIRST_SLOT
+            }
             x = cx; y = cy
             touch(0, slot, x, y)
             down = true
-            schedule()
+            schedule(SETTLE)
         } else {
             dx = 0f; dy = 0f
             x = (x + mx).coerceIn(minX, maxX)
@@ -138,6 +135,7 @@ class LookPad(private val touch: (action: Int, slot: Int, x: Float, y: Float) ->
     companion object {
         const val FIRST_SLOT = 8   // slot 8 dan 9 khusus kamera
         private const val STEP = 4_000_000L
+        private const val SETTLE = 17_000_000L
         private const val IDLE = 1_200_000_000L
     }
 }
