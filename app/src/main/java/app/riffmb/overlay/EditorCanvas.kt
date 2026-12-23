@@ -41,8 +41,8 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
 
     private fun side() = min(width, height).toFloat()
     private fun radiusPx(e: Element) = when (e.type) {
-        ElType.TAP -> max(e.r * side(), 20f * d)
-        ElType.LOOK -> 30f * d
+        ElType.TAP -> max(e.r * side() * 0.7f, 13f * d)
+        ElType.LOOK -> 24f * d
         else -> e.r * side()
     }
 
@@ -77,7 +77,7 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
             when (e.type) {
                 ElType.TAP -> {
                     val l = e.label()
-                    label(c, l, cx, cy, if (l.length > 4) 11f * d else 15f * d)
+                    label(c, l, cx, cy, if (l.length > 4) 9f * d else 12f * d)
                 }
                 ElType.JOY -> {
                     fill.color = 0x80000000.toInt() or tint
@@ -112,12 +112,12 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
         for (i in list.indices.reversed()) {
             val e = list[i]
             if (e.type != ElType.TAP) continue
-            if (Math.hypot((x - e.x * width).toDouble(), (y - e.y * height).toDouble()) <= radiusPx(e)) return e
+            if (Math.hypot((x - e.x * width).toDouble(), (y - e.y * height).toDouble()) <= max(radiusPx(e), 20f * d)) return e
         }
         for (i in list.indices.reversed()) {
             val e = list[i]
             if (e.type == ElType.TAP) continue
-            if (Math.hypot((x - e.x * width).toDouble(), (y - e.y * height).toDouble()) <= radiusPx(e)) return e
+            if (Math.hypot((x - e.x * width).toDouble(), (y - e.y * height).toDouble()) <= max(radiusPx(e), 20f * d)) return e
         }
         return null
     }

@@ -83,6 +83,9 @@ class RiffService : Service() {
     private var hidden = false
     private var resume = true
     private var seen = false
+    private var firstRun = false
+    private var unknown = 0
+    private var seenTop = false
     @Volatile private var running = true
 
     private fun watch() = kotlin.concurrent.thread {
@@ -101,17 +104,21 @@ class RiffService : Service() {
     private fun onTop(top: String, alive: Boolean) {
         if (alive) seen = true
         else if (seen && top != game) { stopSelf(); return }
-        if (top.isEmpty()) return
+        // Kalau ROM tidak memberi tahu aplikasi depan, anggap game di depan setelah 5 kali cek
+        unknown = if (top.isEmpty()) unknown + 1 else 0
+        if (top.isEmpty() && !(hidden && !seenTop && unknown >= 5)) return
+        if (top == game) seenTop = true
         if (top != game && !hidden) {
             if (editing) closeEditor(false)
             resume = RiffState.active
             hidden = true
             setActive(false)
             ui.hideAll()
-        } else if (top == game && hidden) {
+        } else if ((top == game || top.isEmpty()) && hidden) {
             hidden = false
             ui.showBubble()
             setActive(resume)
+            if (firstRun) { firstRun = false; openEditor() }
         }
     }
 
@@ -176,11 +183,12 @@ class RiffService : Service() {
         measure()
         game = pkg
         RiffState.game = pkg
-        slot = 1; hidden = false; seen = false
+        slot = 1; hidden = true; resume = true; seen = false; seenTop = false; unknown = 0
+        firstRun = !Store.hasProfile(this, pkg)
+        ui.hideAll()
+        setActive(false)
         profile = Store.loadProfile(this, pkg)
         compile()
-        ui.showBubble()
-        setActive(true)
         return START_NOT_STICKY
     }
 

@@ -22,6 +22,8 @@ object Store {
             .remove("profile_$pkg").remove("profile_$pkg#2").remove("profile_$pkg#3").apply()
     }
 
+    fun hasProfile(c: Context, pkg: String) = p(c).contains("profile_$pkg")
+
     fun loadProfile(c: Context, pkg: String): Profile {
         val s = p(c).getString("profile_$pkg", null) ?: return Profile.default()
         return try { Profile.fromJson(s) } catch (e: Exception) { Profile.default() }
@@ -126,9 +128,9 @@ object Store {
     fun askedNotif(c: Context) = p(c).getBoolean("asked_notif", false)
     fun setAskedNotif(c: Context) { p(c).edit().putBoolean("asked_notif", true).apply() }
 
-    fun bubbleX(c: Context, def: Int) = p(c).getInt("bx", def)
-    fun bubbleY(c: Context, def: Int) = p(c).getInt("by", def)
+    fun bubbleX(c: Context, def: Int) = p(c).getInt("bx3", def)
+    fun bubbleY(c: Context, def: Int) = p(c).getInt("by3", def)
     fun saveBubble(c: Context, x: Int, y: Int) {
-        p(c).edit().putInt("bx", x).putInt("by", y).apply()
+        p(c).edit().putInt("bx3", x).putInt("by3", y).apply()
     }
 }

@@ -57,13 +57,17 @@ class Overlay(private val svc: RiffService) {
     fun showBubble() {
         refreshLabels()
         if (bubble != null) return
-        val size = dp(46)
-        val v = LogoView(svc, circle = true, crop = true)
-        v.alpha = 0.92f
-        val p = params(size, size)
+        val v = FrameLayout(svc)
+        v.addView(LogoView(svc, circle = true, crop = true), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        val p = params(dp(56), dp(28), WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN)
+        if (android.os.Build.VERSION.SDK_INT >= 30) {   // boleh menempel di tepi paling atas
+            p.fitInsetsTypes = 0
+            p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
         p.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         p.x = Store.bubbleX(svc, 0)
-        p.y = Store.bubbleY(svc, dp(4))
+        p.y = Store.bubbleY(svc, 0)
+        shapeBubble(v, p.y)
         v.setOnTouchListener(DragListener(p, v))
         p.alpha = 0.8f   // Android 12+: jendela overlay lebih pekat dari 0.8 membuat sentuhan di bawahnya diblokir
         try {
@@ -104,6 +108,13 @@ class Overlay(private val svc: RiffService) {
         try { wm.addView(v, p); labels = v } catch (e: Exception) { }
     }
 
+    /** Di tepi atas berbentuk tab yang menyatu dengan layar; di tempat lain bulat lonjong. */
+    private fun shapeBubble(v: View, y: Int) {
+        val r = dp(16).toFloat()
+        val top = if (y <= 0) 0f else r
+        v.background = Ui.corners(0xFF000000.toInt(), top, top, r, r)
+    }
+
     private inner class DragListener(val p: WindowManager.LayoutParams, val v: View) : View.OnTouchListener {
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         override fun onTouch(view: View, e: MotionEvent): Boolean {
@@ -120,7 +131,12 @@ class Overlay(private val svc: RiffService) {
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) Store.saveBubble(svc, p.x, p.y) else toggleMenu()
+                    if (moved) {
+                        if (p.y < dp(24)) p.y = 0   // dekat tepi atas: tempelkan
+                        shapeBubble(v, p.y)
+                        try { wm.updateViewLayout(v, p) } catch (ex: Exception) { }
+                        Store.saveBubble(svc, p.x, p.y)
+                    } else toggleMenu()
                 }
             }
             return true
@@ -432,15 +448,15 @@ class Overlay(private val svc: RiffService) {
             "\u2725\nJoystick" to { Element(ElType.JOY, 0.5f, 0.5f, 0.14f) },
             "\uD83D\uDDB1\nFPS Look" to { Element(ElType.LOOK, 0.5f, 0.5f, 0.20f) },
             "\uD83D\uDC46\nSentuh" to { Element(ElType.TAP, 0.5f, 0.5f, 0.045f) })
-        var row = LinearLayout(svc)
-        items.forEachIndexed { i, item ->
-            if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
+        val row = LinearLayout(svc)
+        box.addView(row)
+        items.forEach { item ->
             val t = Ui.text(svc, item.first, 16f, Ui.TEXT, true).apply {
                 gravity = Gravity.CENTER
                 background = Ui.rect(green, dp(12).toFloat())
                 setOnClickListener { closePopups(); addElement(item.second()) }
             }
-            row.addView(t, LinearLayout.LayoutParams(dp(104), dp(82)).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
+            row.addView(t, LinearLayout.LayoutParams(dp(84), dp(68)).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) })
         }
         addBtn(box, "Reset tata letak", false) {
             closePopups()
@@ -448,8 +464,9 @@ class Overlay(private val svc: RiffService) {
             svc.profile.elements.addAll(Profile.default().elements)
             canvas?.selected = null; rebuildSel(null); canvas?.invalidate()
         }
-        editor?.addView(box, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        grid = box
+        val wrap = android.widget.ScrollView(svc).apply { addView(box) }
+        editor?.addView(wrap, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        grid = wrap
     }
 
     private fun tint(t: TextView, on: Boolean) {
@@ -649,7 +666,7 @@ class CursorView(ctx: Context, val s: Float, private val shape: Int = RiffState.
 /** Huruf keymap transparan di atas tombol game. */
 class LabelView(ctx: Context, private val items: List<Element>) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = -1; textAlign = Paint.Align.CENTER; textSize = Ui.dp(ctx, 13).toFloat()
+        color = -1; textAlign = Paint.Align.CENTER; textSize = Ui.dp(ctx, 11).toFloat()
         typeface = Typeface.DEFAULT_BOLD; setShadowLayer(6f, 0f, 0f, 0xFF000000.toInt())
     }
 
