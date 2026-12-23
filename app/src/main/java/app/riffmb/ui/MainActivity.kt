@@ -292,7 +292,8 @@ class MainActivity : Activity() {
         val overlay = Settings.canDrawOverlays(this)
         val card = Ui.card(this)
         card.setOnClickListener { fix() }
-        if (run && allowed && overlay) {
+        val usage = Usage.allowed(this)
+        if (run && allowed && overlay && usage) {
             card.addView(Ui.text(this, "✓  Siap dipakai. Pilih game lalu ketuk Mulai game.", 14f, Ui.AMBER, true))
             return card
         }
@@ -304,6 +305,7 @@ class MainActivity : Activity() {
         step(run, "Shizuku berjalan", "Buka Shizuku lalu mulai lewat Debugging nirkabel.")
         step(allowed, "Izin Shizuku untuk RiffMB", "Ketuk kartu ini untuk memberi izin.")
         step(overlay, "Tampil di atas aplikasi lain", "Ketuk kartu ini untuk membuka pengaturan izin.")
+        step(usage, "Akses penggunaan", "Supaya logo hilang saat keluar game. Ketuk kartu, pilih RiffMB, nyalakan.")
         return card
     }
 
@@ -449,6 +451,7 @@ class MainActivity : Activity() {
         !shizukuRunning() -> "Shizuku belum jalan. Buka Shizuku, mulai lewat Debugging nirkabel."
         !shizukuAllowed() -> "Izinkan RiffMB di Shizuku."
         !Settings.canDrawOverlays(this) -> "Izinkan tampil di atas aplikasi lain."
+        !Usage.allowed(this) -> "Izinkan akses penggunaan."
         else -> null
     }
 
@@ -462,6 +465,8 @@ class MainActivity : Activity() {
             !shizukuAllowed() -> Shizuku.requestPermission(1)
             !Settings.canDrawOverlays(this) -> startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 android.net.Uri.parse("package:$packageName")))
+            !Usage.allowed(this) -> try { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                catch (e: Exception) { toast("Buka Setelan HP, cari Akses penggunaan, nyalakan RiffMB") }
         }
     }
 

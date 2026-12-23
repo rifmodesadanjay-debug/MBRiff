@@ -70,6 +70,7 @@ class RiffService : Service() {
             setActive(!editing && !hidden)
         }
         override fun onServiceDisconnected(n: ComponentName?) {
+            if (remote == null) return
             remote = null
             RiffState.lastError = "Koneksi Shizuku terputus"
             stopSelf()
@@ -77,7 +78,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(8)
+            .daemon(false).processNameSuffix("input").version(9)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -87,6 +88,7 @@ class RiffService : Service() {
     private var seen = false
     private var firstRun = false
     private var unknownSince = 0L
+    @Volatile private var byUsage = false
     private var seenTop = false
     @Volatile private var running = true
 
@@ -100,46 +102,62 @@ class RiffService : Service() {
     fun diagnosis(): String {
         val ago = if (lastCheck == 0L) "belum pernah" else "${(android.os.SystemClock.uptimeMillis() - lastCheck) / 1000} detik lalu"
         return "Terbaca di depan: ${lastTop.ifEmpty { "(kosong)" }}\nGame: $game\nGame pernah terdeteksi: $seenTop\n" +
+            "Deteksi: ${if (byUsage) "Akses penggunaan" else "Shizuku"}\n${shizukuInfo()}\n" +
             "Listener: $listenerOn\nCek terakhir: $ago\nGalat: $watchError\nLangkah: $step\nShizuku: ${if (remote != null) "tersambung" else "BELUM tersambung"}\n" +
             "Pesan: ${RiffState.lastError ?: "-"}"
+    }
+
+    private fun shizukuInfo(): String = try {
+        if (!Shizuku.pingBinder()) "Server Shizuku: tidak jalan"
+        else "Server Shizuku: v${Shizuku.getVersion()} uid ${Shizuku.getUid()}, izin ${if (Shizuku.checkSelfPermission() == 0) "ada" else "TIDAK ADA"}"
+    } catch (e: Exception) { "Server Shizuku: $e" }
+
+    private var binds = 0
+
+    /** Sambung ulang. Tiap percobaan ke-3 layanan lama yang macet dibuang dulu. */
+    private fun rebind() {
+        if (!running || remote != null) return
+        try {
+            if (++binds % 3 == 0) Shizuku.unbindUserService(args, conn, true)
+            Shizuku.bindUserService(args, conn)
+        } catch (e: Exception) { watchError = e.toString() }
     }
 
     private fun watch() = kotlin.concurrent.thread {
         var listening = false
         var again = false
-        var missing = 0
+        var since = android.os.SystemClock.uptimeMillis()
         while (running) {
-            // Listener memicu cek seketika; jeda 3 detik hanya cadangan
-            val wait = if (again) 250L else if (listening && seenTop) 3000L else 400L
+            // Listener memicu cek seketika; jeda hanya cadangan
+            val wait = if (again) 250L else if (!byUsage && listening && seenTop) 3000L else 500L
             again = wake.tryAcquire(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
             wake.drainPermits()
             val r = remote
+            val now = android.os.SystemClock.uptimeMillis()
             if (r == null) {
                 step = "menunggu layanan Shizuku"
-                if (++missing % 12 == 0) handler.post {   // +-5 detik: coba sambung ulang
-                    if (running && remote == null) try { Shizuku.bindUserService(args, conn) }
-                    catch (e: Exception) { watchError = e.toString() }
-                }
-                continue
-            }
+                listening = false; listenerOn = false
+                if (now - since >= 6000) { since = now; handler.post { rebind() } }
+            } else since = now
             val g = game ?: continue
             try {
-                step = "pasang listener"
-                if (!listening) { listening = r.watchTasks(); listenerOn = listening }
+                if (r != null && !listening) { step = "pasang listener"; listening = r.watchTasks(); listenerOn = listening }
                 step = "baca layar"
-                val top = r.topApp()
+                byUsage = Usage.allowed(this)
+                val top = if (byUsage) Usage.top(this) else r?.topApp() ?: continue
                 step = "cek game"
-                val alive = r.alive(g)
-                step = "selesai"
+                val alive: Boolean? = r?.alive(g)
+                step = if (r == null) "menunggu layanan Shizuku" else "selesai"
                 lastTop = top; lastCheck = android.os.SystemClock.uptimeMillis()
                 handler.post { if (running && g == game) onTop(top, alive) }
             } catch (e: Exception) { watchError = e.toString() }
         }
     }
 
-    private fun onTop(top: String, alive: Boolean) {
-        if (alive) seen = true
-        else if (seen && top != game) { stopSelf(); return }
+    /** alive = null artinya belum bisa dicek (Shizuku belum tersambung). */
+    private fun onTop(top: String, alive: Boolean?) {
+        if (alive == true) seen = true
+        else if (alive == false && seen && top != game) { stopSelf(); return }
         if (top.isEmpty()) return
         // Layar utama HP atau RiffMB sendiri = pasti sudah keluar dari game
         val away = top == packageName || top == homeApp
@@ -147,14 +165,14 @@ class RiffService : Service() {
         awaySince = if (!away) 0L else if (awaySince == 0L) now else awaySince
         unknownSince = if (top == game || away) 0L else if (unknownSince == 0L) now else unknownSince
         if (top == game) seenTop = true
-        // ROM yang melaporkan nama lain: setelah +-5 detik anggap game di depan
-        val front = top == game || (!seenTop && unknownSince != 0L && now - unknownSince >= 5000)
+        // Tanpa Akses penggunaan: ROM bisa melaporkan nama lain, +-5 detik anggap game di depan
+        val front = top == game || (!byUsage && !seenTop && unknownSince != 0L && now - unknownSince >= 5000)
         if (front && hidden) {
             hidden = false
             ui.showBubble()
             setActive(resume)
             if (firstRun) { firstRun = false; openEditor() }
-        } else if (!front && !hidden && (seenTop || away)) {
+        } else if (!front && !hidden && (byUsage || seenTop || away)) {
             if (editing) closeEditor(false)
             resume = RiffState.active
             hidden = true
@@ -259,9 +277,11 @@ class RiffService : Service() {
         firstRun = !Store.hasProfile(this, pkg)
         ui.hideAll()
         setActive(false)
-        ui.showBubble()
         profile = Store.loadProfile(this, pkg)
         compile()
+        Usage.reset()
+        byUsage = Usage.allowed(this)
+        if (!byUsage) ui.showBubble()
         return START_NOT_STICKY
     }
 
@@ -336,8 +356,10 @@ class RiffService : Service() {
         compile()
         editing = false
         ui.hideEditor()
-        ui.showBubble()
-        setActive(true)
+        if (!hidden) {
+            ui.showBubble()
+            setActive(true)
+        }
     }
 
     /** Dipanggil dari menu ikon melayang. */
