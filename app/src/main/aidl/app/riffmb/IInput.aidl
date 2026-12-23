@@ -7,4 +7,5 @@ interface IInput {
     void touch(int action, int slot, float x, float y) = 3;
     String topApp() = 4;
     boolean alive(String pkg) = 5;
+    boolean watchTasks() = 6;
 }

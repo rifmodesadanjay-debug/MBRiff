@@ -32,7 +32,50 @@ class InputUserService : IInput.Stub() {
         }
     }
 
+    private val tasks by lazy {
+        val type = Class.forName("android.app.IActivityTaskManager")
+        type to Class.forName("android.app.ActivityTaskManager").getMethod("getService").invoke(null)
+    }
+
+    /** Tanya langsung ke sistem; dumpsys hanya cadangan. */
+    private fun focused(): String? = try {
+        val (type, atm) = tasks
+        val name = if (android.os.Build.VERSION.SDK_INT >= 31) "getFocusedRootTaskInfo" else "getFocusedStackInfo"
+        val info = type.getMethod(name).invoke(atm)
+        (info?.javaClass?.getField("topActivity")?.get(info) as? android.content.ComponentName)?.packageName
+    } catch (e: Exception) { null }
+
+    /** Sinyal "layar berubah". Isi pesannya tidak dibaca, cukup jadi pemicu cek ulang. */
+    private val taskSignal = object : android.os.Binder() {
+        override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+            if (code > android.os.IBinder.LAST_CALL_TRANSACTION) return super.onTransact(code, data, reply, flags)
+            try { cb?.onEvent(100, 0, 0) } catch (e: Exception) { }
+            return true
+        }
+    }
+    private var listening = false
+
+    @Synchronized override fun watchTasks(): Boolean {
+        if (listening) return true
+        listening = try {
+            val kind = Class.forName("android.app.ITaskStackListener")
+            val proxy = java.lang.reflect.Proxy.newProxyInstance(kind.classLoader, arrayOf(kind)) { self, method, args ->
+                when (method.name) {
+                    "asBinder" -> taskSignal
+                    "hashCode" -> System.identityHashCode(self)
+                    "equals" -> self === args?.get(0)
+                    "toString" -> "RiffTaskListener"
+                    else -> null
+                }
+            }
+            tasks.first.getMethod("registerTaskStackListener", kind).invoke(tasks.second, proxy)
+            true
+        } catch (e: Exception) { false }
+        return listening
+    }
+
     override fun topApp(): String {
+        focused()?.let { return it }
         val line = sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity|ResumedActivity:'")
         return Regex(" ([A-Za-z0-9_.]+)/").find(line)?.groupValues?.get(1) ?: ""
     }

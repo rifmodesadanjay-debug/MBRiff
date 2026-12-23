@@ -57,7 +57,9 @@ class RiffService : Service() {
     private var remote: IInput? = null
 
     private val events = object : IEvents.Stub() {
-        override fun onEvent(type: Int, code: Int, value: Int) { handler.post { handle(type, code, value) } }
+        override fun onEvent(type: Int, code: Int, value: Int) {
+            if (type == 100) wake.release() else handler.post { handle(type, code, value) }
+        }
     }
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(n: ComponentName?, b: IBinder?) {
@@ -75,7 +77,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(5)
+            .daemon(false).processNameSuffix("input").version(6)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -84,16 +86,24 @@ class RiffService : Service() {
     private var resume = true
     private var seen = false
     private var firstRun = false
-    private var unknown = 0
+    private var unknownSince = 0L
     private var seenTop = false
     @Volatile private var running = true
 
+    private val wake = java.util.concurrent.Semaphore(0)
+
     private fun watch() = kotlin.concurrent.thread {
+        var listening = false
+        var again = false
         while (running) {
-            Thread.sleep(400)
+            // Listener memicu cek seketika; jeda 3 detik hanya cadangan
+            val wait = if (again) 250L else if (listening && seenTop) 3000L else 400L
+            again = wake.tryAcquire(wait, java.util.concurrent.TimeUnit.MILLISECONDS)
+            wake.drainPermits()
             val r = remote ?: continue
             val g = game ?: continue
             try {
+                if (!listening) listening = r.watchTasks()
                 val top = r.topApp()
                 val alive = r.alive(g)
                 handler.post { if (running && g == game) onTop(top, alive) }
@@ -107,11 +117,12 @@ class RiffService : Service() {
         if (top.isEmpty()) return
         // Layar utama HP atau RiffMB sendiri = pasti sudah keluar dari game
         val away = top == packageName || top == homeApp
-        awayCount = if (away) awayCount + 1 else 0
-        unknown = if (top == game || away) 0 else unknown + 1
+        val now = android.os.SystemClock.uptimeMillis()
+        awaySince = if (!away) 0L else if (awaySince == 0L) now else awaySince
+        unknownSince = if (top == game || away) 0L else if (unknownSince == 0L) now else unknownSince
         if (top == game) seenTop = true
         // ROM yang melaporkan nama lain: setelah +-5 detik anggap game di depan
-        val front = top == game || (!seenTop && !away && unknown >= 12)
+        val front = top == game || (!seenTop && unknownSince != 0L && now - unknownSince >= 5000)
         if (front && hidden) {
             hidden = false
             ui.showBubble()
@@ -123,12 +134,12 @@ class RiffService : Service() {
             hidden = true
             setActive(false)
             ui.hideAll()
-        } else if (hidden && awayCount == 4) {
+        } else if (hidden && away && now - awaySince >= 1600) {
             ui.hideAll()   // keluar sebelum game sempat terdeteksi
         }
     }
 
-    private var awayCount = 0
+    private var awaySince = 0L
     private val homeApp by lazy {
         packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName ?: ""
     }
@@ -218,7 +229,7 @@ class RiffService : Service() {
         measure()
         game = pkg
         RiffState.game = pkg
-        slot = 1; hidden = true; resume = true; seen = false; seenTop = false; unknown = 0
+        slot = 1; hidden = true; resume = true; seen = false; seenTop = false; unknownSince = 0L; awaySince = 0L
         firstRun = !Store.hasProfile(this, pkg)
         ui.hideAll()
         setActive(false)
