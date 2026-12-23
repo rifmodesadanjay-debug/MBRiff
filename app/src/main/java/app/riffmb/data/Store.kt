@@ -24,6 +24,8 @@ object Store {
 
     fun hasProfile(c: Context, pkg: String) = p(c).contains("profile_$pkg")
 
+    fun deleteSlot(c: Context, key: String) { p(c).edit().remove("profile_$key").apply() }
+
     fun loadProfile(c: Context, pkg: String): Profile {
         val s = p(c).getString("profile_$pkg", null) ?: return Profile.default()
         return try { Profile.fromJson(s) } catch (e: Exception) { Profile.default() }

@@ -1,10 +1,13 @@
-# RiffMB v2.7
+# RiffMB v2.8
 Main game Android pakai keyboard dan mouse fisik (butuh Shizuku).
 
 1. Build: unggah ke GitHub, tab Actions > Build APK, unduh artifact (file `RiffMB-v2.1.apk`).
 2. Pasang Shizuku, jalankan lewat Debugging nirkabel.
 3. Buka RiffMB, ketuk kartu Persiapan sampai semua centang (izin Shizuku dan overlay).
 4. Tambah game, Mulai game. Ketuk tab RiffMB di tepi atas untuk membuka menu.
+
+## Baru di 2.8 (belum dibuild / diuji)
+- Tiap pilihan di menu logo punya menu sendiri; profil bisa ditambah dan dihapus (maksimal 3).
 
 ## Baru di 2.7 (belum dibuild / diuji)
 - Perbaikan logo melayang tidak muncul.

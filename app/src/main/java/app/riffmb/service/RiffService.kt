@@ -135,14 +135,38 @@ class RiffService : Service() {
 
     private fun key() = if (slot == 1) "$game" else "$game#$slot"
 
-    fun nextProfile() {
-        slot = slot % 3 + 1
+    private fun keyOf(n: Int) = if (n == 1) "$game" else "$game#$n"
+
+    /** Profil yang sudah dibuat. Profil 1 selalu ada. */
+    fun slots() = (1..3).filter { it == 1 || it == slot || Store.hasProfile(this, keyOf(it)) }
+
+    fun selectProfile(n: Int) {
+        val was = RiffState.active
         setActive(false)
+        slot = n
         profile = Store.loadProfile(this, key())
         compile()
         ui.refreshLabels()
-        setActive(true)
-        android.widget.Toast.makeText(this, "Profil $slot", android.widget.Toast.LENGTH_SHORT).show()
+        setActive(was)
+    }
+
+    fun addProfile() {
+        val n = (2..3).firstOrNull { it !in slots() } ?: return
+        Store.saveProfile(this, keyOf(n), profile)   // salinan profil yang sedang dipakai
+        selectProfile(n)
+    }
+
+    fun deleteProfile() {
+        if (slot == 1) return
+        Store.deleteSlot(this, key())
+        selectProfile(1)
+    }
+
+    fun nextProfile() { val l = slots(); selectProfile(l[(l.indexOf(slot) + 1) % l.size]) }
+
+    fun resetLayout() {
+        Store.saveProfile(this, key(), Profile.default())
+        selectProfile(slot)
     }
 
     override fun onBind(i: Intent?): IBinder? = null

@@ -212,13 +212,16 @@ class Overlay(private val svc: RiffService) {
             addBtn(box, "Kembali", true) { showMenu() }
         } else {
             val tiles = listOf<Pair<String, () -> Unit>>(
-                "\u2328\nEdit keymap" to { hideMenu(); svc.openEditor() },
-                "\u2630\nProfil ${svc.slot}" to { svc.nextProfile(); showMenu() },
-                "\uD83D\uDDB1\nPengaturan Mouse" to { showMenu(true) },
-                (if (RiffState.active) "\u23F8\nJeda" else "\u25B6\nMulai") to { svc.setActive(!RiffState.active); showMenu() },
-                (if (RiffState.cursorOn) "\u2316\nKursor: nyala" else "\u2316\nKursor: mati") to { hideMenu(); svc.toggleCursor() },
-                (if (Store.labels(svc)) "Aa\nLabel: nyala" else "Aa\nLabel: mati") to { Store.setLabels(svc, !Store.labels(svc)); refreshLabels(); showMenu() },
-                "\u23FB\nMatikan" to { svc.stopSelf() })
+                "\u2328\nKeymap" to { keymapMenu() },
+                "\u2630\nProfil ${svc.slot}" to { profileMenu() },
+                "\uD83D\uDDB1\nMouse" to { showMenu(true) },
+                (if (RiffState.active) "\u25B6\nMapping: nyala" else "\u23F8\nMapping: jeda") to {
+                    toggleSub("Mapping", "Nyala", "Jeda", RiffState.active) { svc.setActive(it) } },
+                "\u2316\nKursor" to {
+                    toggleSub("Kursor", "Nyala", "Mati", RiffState.cursorOn) { if (it && !RiffState.active) svc.setActive(true); if (it != RiffState.cursorOn) svc.toggleCursor() } },
+                "Aa\nLabel" to {
+                    toggleSub("Label tombol", "Tampil", "Sembunyi", Store.labels(svc)) { Store.setLabels(svc, it); refreshLabels() } },
+                "\u23FB\nMatikan" to { subMenu("Matikan RiffMB?", listOf(Triple("Ya, matikan", false, { svc.stopSelf() }))) })
             var row = LinearLayout(svc)
             tiles.forEachIndexed { i, tile ->
                 if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
@@ -231,6 +234,47 @@ class Overlay(private val svc: RiffService) {
                 row.addView(t, LinearLayout.LayoutParams(0, dp(96), 1f).apply { setMargins(dp(6), dp(8), dp(6), 0) })
             }
         }
+        openPanel(box, mouse)
+    }
+
+    private fun subMenu(title: String, items: List<Triple<String, Boolean, () -> Unit>>) {
+        hideMenu()
+        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
+        box.addView(Ui.text(svc, title, 19f, Ui.TEXT, true).apply { setPadding(dp(4), 0, 0, dp(10)) })
+        fun add(label: String, on: Boolean, action: () -> Unit) {
+            box.addView(chip(label, on) { action() }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        items.forEach { add(it.first, it.second, it.third) }
+        add("\u2039  Kembali", false) { showMenu() }
+        openPanel(box, false)
+    }
+
+    private fun toggleSub(title: String, yes: String, no: String, now: Boolean, set: (Boolean) -> Unit) {
+        subMenu(title, listOf(true, false).map { v ->
+            Triple(if (v) yes else no, v == now, { set(v); toggleSub(title, yes, no, v, set) })
+        })
+    }
+
+    private fun profileMenu() {
+        val have = svc.slots()
+        val items = ArrayList<Triple<String, Boolean, () -> Unit>>()
+        have.forEach { n -> items.add(Triple("Profil $n", n == svc.slot, { svc.selectProfile(n); profileMenu() })) }
+        if (have.size < 3) items.add(Triple("+ Tambah profil", false, { svc.addProfile(); profileMenu() }))
+        if (svc.slot != 1) items.add(Triple("Hapus profil ${svc.slot}", false, {
+            subMenu("Hapus profil ${svc.slot}?", listOf(Triple("Ya, hapus", false, { svc.deleteProfile(); profileMenu() })))
+        }))
+        subMenu("Profil", items)
+    }
+
+    private fun keymapMenu() {
+        subMenu("Keymap", listOf(
+            Triple("Edit tombol", false, { hideMenu(); svc.openEditor() }),
+            Triple("Kembalikan bawaan", false, {
+                subMenu("Reset tata letak profil ${svc.slot}?", listOf(Triple("Ya, reset", false, { svc.resetLayout(); keymapMenu() })))
+            })))
+    }
+
+    private fun openPanel(box: LinearLayout, mouse: Boolean) {
         val panel = android.widget.ScrollView(svc).apply { background = android.graphics.drawable.InsetDrawable(Ui.rect(0xF20F1020.toInt(), dp(20).toFloat(), Ui.LINE, dp(1)), dp(8)); addView(box) }
         panel.alpha = 0f; panel.translationX = -dp(24).toFloat()
         panel.animate().alpha(1f).translationX(0f).setDuration(160).start()
