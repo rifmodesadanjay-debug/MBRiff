@@ -143,7 +143,7 @@ class MainActivity : Activity() {
             orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setPadding(dp(20), dp(14), dp(20), dp(12))
             gravity = if (wide) Gravity.CENTER_VERTICAL else Gravity.START
-            background = Ui.gradient(Color.parseColor("#2A0C12"), Ui.BG)
+            background = Ui.gradient(Color.parseColor("#2B1E4A"), Ui.BG)
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         brand.addView(LogoView(this), LinearLayout.LayoutParams(dp(46), dp(46)))

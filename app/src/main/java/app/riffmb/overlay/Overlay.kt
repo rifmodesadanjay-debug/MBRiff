@@ -141,7 +141,7 @@ class Overlay(private val svc: RiffService) {
     private fun showMenu(mouse: Boolean = false) {
         hideMenu()
         val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(14)) }
-        box.addView(Ui.text(svc, "RiffMB 2.0", 20f, Ui.TEXT, true))
+        box.addView(Ui.text(svc, "RiffMB", 20f, Ui.TEXT, true))
         if (mouse) {
             fun slider(name: String, min: Float, max: Float, start: Float, save: (Float) -> Unit) {
                 val label = Ui.text(svc, "$name: %.2f".format(start), 14f, Ui.TEXT)
@@ -211,13 +211,16 @@ class Overlay(private val svc: RiffService) {
                 if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
                 val t = Ui.text(svc, tile.first, 14f, Ui.TEXT).apply {
                     gravity = Gravity.CENTER
-                    background = Ui.rect(Ui.SURFACE, dp(4).toFloat(), Ui.LINE, dp(2))
+                    background = Ui.rect(Ui.SURFACE, dp(16).toFloat(), Ui.LINE, dp(1))
+                    Ui.soft(this, dp(20).toFloat())
                     setOnClickListener { tile.second() }
                 }
                 row.addView(t, LinearLayout.LayoutParams(0, dp(96), 1f).apply { setMargins(dp(6), dp(8), dp(6), 0) })
             }
         }
-        val panel = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
+        val panel = android.widget.ScrollView(svc).apply { background = android.graphics.drawable.InsetDrawable(Ui.rect(0xF20F1020.toInt(), dp(20).toFloat(), Ui.LINE, dp(1)), dp(8)); addView(box) }
+        panel.alpha = 0f; panel.translationX = -dp(24).toFloat()
+        panel.animate().alpha(1f).translationX(0f).setDuration(160).start()
         panel.setOnTouchListener { _, ev -> if (ev.action == MotionEvent.ACTION_OUTSIDE) hideMenu(); false }
         val p = params(min(dp(320), svc.bounds().width() * 3 / 4), WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH)
@@ -306,7 +309,7 @@ class Overlay(private val svc: RiffService) {
         val topRow = LinearLayout(svc).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(12), dp(8), dp(4), dp(8))
-            background = Ui.rect(0xE60B0B0D.toInt(), dp(16).toFloat())
+            background = Ui.rect(0xE6141528.toInt(), dp(16).toFloat())
         }
         root.addView(topRow, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
@@ -321,14 +324,14 @@ class Overlay(private val svc: RiffService) {
         root.addView(prompt, plp)
 
         // Bar bawah (elemen terpilih)
-        val row = LinearLayout(svc).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val row = LinearLayout(svc).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(8), dp(4), dp(8)) }
         val scroll = HorizontalScrollView(svc).apply {
             isHorizontalScrollBarEnabled = false
-            background = Ui.rect(0xE60B0B0D.toInt(), 0f)
+            background = Ui.rect(0xE6141528.toInt(), dp(18).toFloat())
             addView(row)
             visibility = View.GONE
         }
-        root.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        root.addView(scroll, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(10) })
 
         editor = root; canvas = cv; promptView = prompt; selScroll = scroll; selRow = row
 
@@ -410,7 +413,7 @@ class Overlay(private val svc: RiffService) {
 
     private var grid: View? = null
     private var panel: View? = null
-    private val green = 0xFF7A0F1B.toInt()
+    private val green = 0xFF2A2D4A.toInt()
 
     private fun closePopups() {
         grid?.let { editor?.removeView(it) }; grid = null
@@ -423,7 +426,7 @@ class Overlay(private val svc: RiffService) {
         if (open) return
         val box = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = Ui.rect(0xF20F0F11.toInt(), dp(16).toFloat())
+            background = Ui.rect(0xF2141528.toInt(), dp(16).toFloat())
         }
         val items = listOf<Pair<String, () -> Element>>(
             "\u2725\nJoystick" to { Element(ElType.JOY, 0.5f, 0.5f, 0.14f) },
@@ -449,59 +452,114 @@ class Overlay(private val svc: RiffService) {
         grid = box
     }
 
+    private fun tint(t: TextView, on: Boolean) {
+        t.setTextColor(if (on) Ui.BG else Ui.TEXT)
+        t.background = Ui.rect(if (on) Ui.PINK else Ui.TRACK, dp(12).toFloat())
+    }
+
+    private fun chip(label: String, on: Boolean = false, onClick: (TextView) -> Unit): TextView {
+        val t = Ui.text(svc, label, 13f, Ui.TEXT, true)
+        t.gravity = Gravity.CENTER
+        t.setPadding(dp(10), dp(11), dp(10), dp(11))
+        tint(t, on)
+        Ui.soft(t, dp(16).toFloat())
+        t.setOnClickListener { onClick(t) }
+        return t
+    }
+
+    /** Pilihan dua kolom; yang aktif berwarna. */
+    private fun choices(box: LinearLayout, names: List<String>, sel: Int, pick: (Int) -> Unit) {
+        val all = ArrayList<TextView>()
+        var row = LinearLayout(svc)
+        names.forEachIndexed { i, n ->
+            if (i % 2 == 0) { row = LinearLayout(svc); box.addView(row) }
+            val t = chip(n, i == sel) { pick(i); all.forEachIndexed { k, v -> tint(v, k == i) } }
+            all.add(t)
+            row.addView(t, LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        }
+    }
+
+    private fun section(box: LinearLayout, title: String): LinearLayout {
+        val c = Ui.card(svc)
+        c.addView(Ui.text(svc, title, 12f, Ui.MUTED, true).apply { setPadding(dp(3), 0, 0, dp(6)) })
+        box.addView(c)
+        return c
+    }
+
     private fun showSettings(el: Element) {
         closePopups()
-        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(14), dp(18), dp(14)) }
-        fun button(label: String, onClick: () -> Unit) {
-            val t = Ui.text(svc, label, 14f, Ui.TEXT, true).apply {
-                gravity = Gravity.CENTER; setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = Ui.rect(green, dp(10).toFloat()); setOnClickListener { onClick() }
-            }
-            box.addView(t, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        }
-        fun slider(name: String, min: Float, max: Float, start: Float, set: (Float) -> Unit) {
-            val label = Ui.text(svc, "", 14f, Ui.TEXT, true)
-            fun show(v: Float) { label.text = "$name: %.2f".format(v) }
+        val box = LinearLayout(svc).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)) }
+        val look = el.type == ElType.LOOK
+
+        val head = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), 0, 0, dp(10)) }
+        val name = if (look) "Kamera" else if (el.type == ElType.JOY) "Joystik" else "Tombol " + el.label()
+        head.addView(Ui.text(svc, name, 19f, Ui.TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(chip("\u2715") { closePopups() }, LinearLayout.LayoutParams(dp(42), -2))
+        box.addView(head)
+
+        fun slider(to: LinearLayout, title: String, lo: Float, hi: Float, start: Float, set: (Float) -> Unit) {
+            val top = LinearLayout(svc).apply { setPadding(dp(3), dp(6), dp(3), 0) }
+            val value = Ui.text(svc, "", 14f, Ui.AMBER, true)
+            fun show(v: Float) { value.text = if (hi >= 100f) "%.0f%%".format(v) else "%.2f".format(v) }
+            show(start)
+            top.addView(Ui.text(svc, title, 14f, Ui.TEXT), LinearLayout.LayoutParams(0, -2, 1f))
+            top.addView(value)
             val bar = SeekBar(svc)
             bar.max = 100
-            bar.progress = ((start - min) / (max - min) * 100).toInt()
-            show(start)
+            bar.progress = ((start - lo) / (hi - lo) * 100).toInt()
+            bar.progressTintList = android.content.res.ColorStateList.valueOf(Ui.PINK)
+            bar.thumbTintList = android.content.res.ColorStateList.valueOf(Ui.PINK)
             bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
-                    val v = min + (max - min) * p / 100f
+                    val v = lo + (hi - lo) * p / 100f
                     set(v); show(v); canvas?.invalidate()
                 }
                 override fun onStartTrackingTouch(s: SeekBar?) {}
                 override fun onStopTrackingTouch(s: SeekBar?) {}
             })
-            box.addView(label)
-            val row = LinearLayout(svc)
-            row.gravity = Gravity.CENTER_VERTICAL
-            addBtn(row, "-", false) { bar.progress -= 1 }
-            row.addView(bar, LinearLayout.LayoutParams(0, -2, 1f))
-            addBtn(row, "+", false) { bar.progress += 1 }
-            box.addView(row)
+            val row = LinearLayout(svc).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(chip("\u2212") { bar.progress -= 1 }, LinearLayout.LayoutParams(dp(40), -2))
+            row.addView(bar, LinearLayout.LayoutParams(0, dp(44), 1f))
+            row.addView(chip("+") { bar.progress += 1 }, LinearLayout.LayoutParams(dp(40), -2))
+            to.addView(top); to.addView(row)
         }
-        val look = el.type == ElType.LOOK
-        box.addView(Ui.text(svc, if (look) "Setelan FPS Look" else "Setelan ${el.label()}", 17f, Ui.TEXT, true))
-        if (el.type != ElType.JOY) {
-            val now = if (el.key != 0) keyName(el.key) else if (el.mouse != 0) mouseName(el.mouse) else "belum ada"
-            button((if (look) "Tombol Trigger: " else "Tombol: ") + now + "  (ASSIGN)") { closePopups(); assignKey(el) }
-        } else button("Atur 4 arah") { closePopups(); assignJoy(el, 0) }
+
+        val keys = section(box, if (look) "TOMBOL PEMICU" else "TOMBOL")
+        if (el.type == ElType.JOY) {
+            keys.addView(chip(el.label() + "  \u2022  ubah 4 arah") { closePopups(); assignJoy(el, 0) })
+        } else {
+            fun now() = if (el.key != 0) keyName(el.key) else if (el.mouse != 0) mouseName(el.mouse) else "Belum ada"
+            val cur = chip(now() + "  \u2022  tekan untuk ganti") { closePopups(); assignKey(el) }
+            keys.addView(cur)
+            if (el.type == ElType.TAP) {
+                val codes = listOf(1, 2, 32, 64)
+                choices(keys, codes.map { mouseName(it) }, codes.indexOf(el.mouse)) {
+                    el.mouse = codes[it]; el.key = 0
+                    cur.text = now() + "  \u2022  tekan untuk ganti"
+                    canvas?.invalidate()
+                }
+                choices(section(box, "CARA KERJA"), modeNames.toList(), el.mode) { el.mode = it }
+            }
+        }
+
+        val tune = section(box, "PENYESUAIAN")
         if (look) {
-            slider("Sensitivitas X", 0.1f, 5f, el.sx) { el.sx = it }
-            slider("Sensitivitas Y", 0.1f, 5f, el.sy) { el.sy = it }
-            slider("Akselerasi", 0f, 20f, el.ac) { el.ac = it }
+            slider(tune, "Sensitivitas X", 0.1f, 5f, el.sx) { el.sx = it }
+            slider(tune, "Sensitivitas Y", 0.1f, 5f, el.sy) { el.sy = it }
+            slider(tune, "Akselerasi", 0f, 20f, el.ac) { el.ac = it }
         }
-        slider("Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
-        if (el.type == ElType.TAP) {
-            button("Mode: " + modeNames[el.mode.coerceIn(0, modeNames.size - 1)]) { el.mode = (el.mode + 1) % modeNames.size; showSettings(el) }
-            val codes = listOf(1, 2, 32, 64)
-            button("Pasang klik / roda mouse (ganti)") { el.mouse = codes[(codes.indexOf(el.mouse) + 1) % 4]; el.key = 0; showSettings(el); canvas?.invalidate() }
+        if (el.type == ElType.JOY) slider(tune, "Jalan pelan (Caps Lock)", 10f, 100f, el.walk) { el.walk = it }
+        slider(tune, "Ukuran", 0.02f, 0.4f, el.r) { el.r = it }
+
+        val scroll = android.widget.ScrollView(svc).apply {
+            background = android.graphics.drawable.InsetDrawable(Ui.rect(0xF5101122.toInt(), dp(18).toFloat(), Ui.LINE, dp(1)), dp(8))
+            addView(box)
         }
-        button("Selesai") { closePopups() }
-        val scroll = android.widget.ScrollView(svc).apply { setBackgroundColor(0xF20F0F11.toInt()); addView(box) }
-        editor?.addView(scroll, FrameLayout.LayoutParams(min(dp(360), svc.bounds().width() * 3 / 5), -1, Gravity.END))
+        // Panel muncul di sisi berlawanan supaya elemen yang diatur tetap terlihat
+        val side = if (el.x > 0.5f) Gravity.START else Gravity.END
+        editor?.addView(scroll, FrameLayout.LayoutParams(min(dp(340), svc.bounds().width() / 2), -1, side))
+        scroll.alpha = 0f
+        scroll.animate().alpha(1f).setDuration(150).start()
         panel = scroll
     }
 
@@ -540,14 +598,11 @@ class Overlay(private val svc: RiffService) {
         val cv = canvas
 
         val title = when (el.type) {
-            ElType.JOY -> "Joystik  ${el.label()}"
-            ElType.LOOK -> "Kamera (gerak mouse)"
-            else -> "Tombol  ${el.label()}"
+            ElType.JOY -> "Joystik " + el.label()
+            ElType.LOOK -> "Kamera"
+            else -> "Tombol " + el.label()
         }
-
-        val lab = Ui.text(svc, title, 15f, Ui.AMBER, true).apply { setPadding(dp(4), 0, dp(14), 0); gravity = Gravity.CENTER_VERTICAL }
-        row.addView(lab)
-
+        row.addView(Ui.text(svc, title, 15f, Ui.TEXT, true).apply { setPadding(dp(8), 0, dp(18), 0) })
         addBtn(row, "\u2699 Setelan", true) { showSettings(el) }
         addBtn(row, "Hapus", false) {
             svc.profile.elements.remove(el)

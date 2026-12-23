@@ -34,6 +34,7 @@ class RiffService : Service() {
     private var look: Element? = null
 
     private val dirs = BooleanArray(4)   // atas, kiri, bawah, kanan
+    private var slow = false   // tahan Caps Lock = jalan pelan
     private var free = false   // mode kursor: kamera berhenti, mouse jadi kursor
     private var relX = 0
     private var relY = 0
@@ -74,7 +75,7 @@ class RiffService : Service() {
     }
     private val args by lazy {
         Shizuku.UserServiceArgs(ComponentName(packageName, InputUserService::class.java.name))
-            .daemon(false).processNameSuffix("input").version(4)
+            .daemon(false).processNameSuffix("input").version(5)
     }
 
     // ---- Ikon hanya tampil saat game di depan; game ditutup = RiffMB mati ----
@@ -86,7 +87,7 @@ class RiffService : Service() {
 
     private fun watch() = kotlin.concurrent.thread {
         while (running) {
-            Thread.sleep(400)
+            Thread.sleep(1000)
             val r = remote ?: continue
             val g = game ?: continue
             try {
@@ -118,9 +119,7 @@ class RiffService : Service() {
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
-        val b = bounds()
-        scrW = b.width().toFloat()
-        scrH = b.height().toFloat()
+        measure()
         if (curX >= 0f) curX = curX.coerceIn(0f, scrW - 1f)
         if (curY >= 0f) curY = curY.coerceIn(0f, scrH - 1f)
         if (!editing && !hidden && game != null) ui.refreshLabels()
@@ -174,6 +173,7 @@ class RiffService : Service() {
         }
         if (editing) closeEditor(false)
         engine.releaseAll()
+        measure()
         game = pkg
         RiffState.game = pkg
         slot = 1; hidden = false; seen = false
@@ -219,6 +219,7 @@ class RiffService : Service() {
             handler.removeCallbacks(lookIdle)
             lookActive = false
             dirs.fill(false)
+            slow = false
             relX = 0; relY = 0
             free = false
             RiffState.cursorOn = false
@@ -306,6 +307,8 @@ class RiffService : Service() {
         val bit = 1 shl (code - 272)   // kiri=1, kanan=2, tengah=4
         if (RiffState.active && value == 1 && look?.mouse == bit) { setFree(!free); return }
         if (!RiffState.active) return
+        // Lepas tombol mapping selalu diteruskan, walau mode kursor sudah menyala
+        if (value == 0) for (el in mouseMap[bit].orEmpty()) fire(el, false)
         if (free && RiffState.virtualCursor) {
             if (code == 272) cursorClick(value == 1)   // klik kiri = sentuh di kursor
             return
@@ -323,7 +326,9 @@ class RiffService : Service() {
             if (RiffState.virtualCursor) scrollAt(dir)
             return
         }
-        for (el in mouseMap[if (dir > 0) 32 else 64].orEmpty()) pulse(el)
+        for (el in mouseMap[if (dir > 0) 32 else 64].orEmpty()) {
+            if (el.mode in 2..4) fire(el, true) else pulse(el)
+        }
     }
 
     private fun onKey(key: Int, down: Boolean) {
@@ -346,6 +351,12 @@ class RiffService : Service() {
         if (!RiffState.active) return
         if (key == RiffState.cursorKey) {
             setFree(down)
+            return
+        }
+
+        if (key == KeyEvent.KEYCODE_CAPS_LOCK && key !in keyMap && look?.key != key && joy?.keys?.contains(key) != true) {
+            slow = down
+            updateJoystick()
             return
         }
 
@@ -431,9 +442,7 @@ class RiffService : Service() {
     }
 
     private fun startCursor() {
-        val b = bounds()
-        scrW = b.width().toFloat()
-        scrH = b.height().toFloat()
+        measure()
         if (curX < 0f || curY < 0f || curX > scrW || curY > scrH) { curX = scrW / 2f; curY = scrH / 2f }
         if (RiffState.cursorShape != 3) ui.showCursor(curX, curY)
     }
@@ -485,7 +494,7 @@ class RiffService : Service() {
             return
         }
         val len = hypot(vx, vy)
-        val r = j.r * side()
+        val r = j.r * side() * (if (slow) j.walk / 100f else 1f)
         val cx = px(j.x)
         val cy = py(j.y)
         if (!engine.isHeld(JOY)) engine.press(JOY, cx, cy)
@@ -526,9 +535,10 @@ class RiffService : Service() {
         return Rect(0, 0, p.x, p.y)
     }
 
-    private fun px(f: Float) = f * bounds().width()
-    private fun py(f: Float) = f * bounds().height()
-    private fun side() = min(bounds().width(), bounds().height()).toFloat()
+    private fun measure() { val b = bounds(); scrW = b.width().toFloat(); scrH = b.height().toFloat() }
+    private fun px(f: Float) = f * scrW
+    private fun py(f: Float) = f * scrH
+    private fun side() = min(scrW, scrH)
 
     companion object {
         @Volatile var instance: RiffService? = null

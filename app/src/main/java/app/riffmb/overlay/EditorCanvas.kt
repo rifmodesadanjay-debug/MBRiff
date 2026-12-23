@@ -52,47 +52,48 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
     }
 
     override fun onDraw(c: Canvas) {
-        c.drawColor(0xA6000000.toInt())
+        c.drawColor(0x8C0B0C1A.toInt())
+        fill.color = 0x22FFFFFF
+        var gy = 32f * d
+        while (gy < height) {
+            var gx = 32f * d
+            while (gx < width) { c.drawCircle(gx, gy, 1.2f * d, fill); gx += 32f * d }
+            gy += 32f * d
+        }
         for (e in profile.elements) {
             val cx = e.x * width
             val cy = e.y * height
             val r = radiusPx(e)
             val sel = e === selected
-            val col = if (sel) 0xFFFF5A66.toInt() else 0xFFE5192E.toInt()
-            stroke.color = col
-            stroke.strokeWidth = (if (sel) 4f else 2.5f) * d
-            fill.color = col
+            val tint = when (e.type) { ElType.JOY -> 0x5EEAD4; ElType.LOOK -> 0xA78BFA; else -> 0xFF4D6D }
+            if (sel) { fill.color = 0x40000000 or tint; c.drawCircle(cx, cy, r + 10f * d, fill) }
+            fill.color = 0xCC171930.toInt()
+            c.drawCircle(cx, cy, r, fill)
+            fill.color = 0x30000000 or tint
+            c.drawCircle(cx, cy, r, fill)
+            stroke.color = 0xFF000000.toInt() or tint
+            stroke.strokeWidth = (if (sel) 3.5f else 1.8f) * d
+            c.drawCircle(cx, cy, r, stroke)
             when (e.type) {
                 ElType.TAP -> {
-                    stroke.pathEffect = null
-                    fill.color = 0x99000000.toInt()
-                    if (!sel) stroke.color = 0xCCFFFFFF.toInt()
-                    c.drawCircle(cx, cy, r, fill)
-                    c.drawCircle(cx, cy, r, stroke)
                     val l = e.label()
                     label(c, l, cx, cy, if (l.length > 4) 11f * d else 15f * d)
                 }
                 ElType.JOY -> {
-                    stroke.pathEffect = null
-                    if (!sel) stroke.color = 0xCCFFFFFF.toInt()
-                    fill.color = 0x99000000.toInt()
-                    c.drawCircle(cx, cy, r, fill)
-                    c.drawCircle(cx, cy, r, stroke)
-                    c.drawCircle(cx, cy, r * 0.4f, stroke)
+                    fill.color = 0x80000000.toInt() or tint
+                    c.drawCircle(cx, cy, r * 0.3f, fill)
                     val o = r * 0.7f
-                    label(c, "\u25B2", cx, cy - o, 16f * d); label(c, "\u25BC", cx, cy + o, 16f * d)
-                    label(c, "\u25C0", cx - o, cy, 16f * d); label(c, "\u25B6", cx + o, cy, 16f * d)
+                    label(c, "\u25B2", cx, cy - o, 14f * d); label(c, "\u25BC", cx, cy + o, 14f * d)
+                    label(c, "\u25C0", cx - o, cy, 14f * d); label(c, "\u25B6", cx + o, cy, 14f * d)
                 }
                 else -> {
-                    stroke.pathEffect = null
-                    fill.color = 0x99000000.toInt()
-                    c.drawCircle(cx, cy, r, fill)
-                    c.drawCircle(cx, cy, r, stroke)
                     label(c, "\uD83D\uDDB1", cx, cy, 20f * d)
+                    fill.color = 0xE6171930.toInt()
+                    for (k in listOf(-56f, 56f)) c.drawRoundRect(cx + (k - 24f) * d, cy - 48f * d, cx + (k + 24f) * d, cy + 48f * d, 20f * d, 20f * d, fill)
                     for ((side, name, v) in listOf(Triple(-1, "X", RiffState.sens), Triple(1, "Y", RiffState.sensY))) {
                         val x = cx + side * 56f * d
                         label(c, "\u25B2", x, cy - 34f * d, 14f * d)
-                        txt.color = 0xFFFF5A66.toInt()
+                        txt.color = 0xFFA78BFA.toInt()
                         label(c, name, x, cy - 11f * d, 14f * d)
                         txt.color = 0xFFFFFFFF.toInt()
                         label(c, "%.2f".format(v), x, cy + 9f * d, 15f * d)
@@ -101,7 +102,6 @@ class EditorCanvas(ctx: Context, private val profile: Profile) : View(ctx) {
                 }
             }
         }
-        stroke.pathEffect = null
         txt.alpha = 150
         label(c, "Seret untuk memindah  -  ketuk 2 kali untuk ganti tombol", width / 2f, height - 70f * d, 12f * d)
         txt.alpha = 255

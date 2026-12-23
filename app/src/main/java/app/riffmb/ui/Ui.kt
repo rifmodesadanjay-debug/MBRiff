@@ -13,22 +13,35 @@ import android.widget.Switch
 import android.widget.TextView
 
 object Ui {
-    val BG = Color.parseColor("#0B0B0D")
-    val SURFACE = Color.parseColor("#17171B")
-    val TRACK = Color.parseColor("#2A2A30")
-    val LINE = Color.parseColor("#3A1519")
-    val PINK = Color.parseColor("#E5192E")
-    val AMBER = Color.parseColor("#FF5A66")
-    val EMBER = Color.parseColor("#FF3B4E")
-    val TEXT = Color.parseColor("#F5F5F5")
-    val MUTED = Color.parseColor("#9A9AA2")
+    val BG = Color.parseColor("#0F1020")
+    val SURFACE = Color.parseColor("#1B1D31")
+    val TRACK = Color.parseColor("#32354F")
+    val LINE = Color.parseColor("#2E3150")
+    val PINK = Color.parseColor("#FF4D6D")
+    val AMBER = Color.parseColor("#FFB86B")
+    val EMBER = Color.parseColor("#FF7A59")
+    val TEXT = Color.parseColor("#F4F4FB")
+    val MUTED = Color.parseColor("#A3A6C2")
+
+    /** Efek sentuh: riak halus + sedikit mengecil. */
+    fun soft(v: View, radius: Float) {
+        v.foreground = android.graphics.drawable.RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), null, rect(-1, radius / 1.3f))
+        v.setOnTouchListener { x, e ->
+            val down = e.action == android.view.MotionEvent.ACTION_DOWN
+            if (down || e.action == android.view.MotionEvent.ACTION_UP || e.action == android.view.MotionEvent.ACTION_CANCEL) {
+                val k = if (down) 0.95f else 1f
+                x.animate().scaleX(k).scaleY(k).setDuration(90).start()
+            }
+            false
+        }
+    }
 
     fun dp(c: Context, v: Int): Int = (v * c.resources.displayMetrics.density + 0.5f).toInt()
 
     fun rect(color: Int, radius: Float, strokeColor: Int = 0, strokeW: Int = 0): GradientDrawable =
         GradientDrawable().apply {
             setColor(color)
-            cornerRadius = radius
+            cornerRadius = radius * 1.3f
             if (strokeW > 0) setStroke(strokeW, strokeColor)
         }
 
@@ -58,6 +71,7 @@ object Ui {
             gravity = Gravity.CENTER
             setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9))
             background = rect(bg, dp(c, 20).toFloat())
+            soft(this, dp(c, 26).toFloat())
         }
 
     /** Kartu vertikal berlatar SURFACE. */
@@ -114,7 +128,7 @@ object Ui {
         sw.isChecked = checked
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         sw.thumbTintList = ColorStateList(states, intArrayOf(PINK, MUTED))
-        sw.trackTintList = ColorStateList(states, intArrayOf(LINE, TRACK))
+        sw.trackTintList = ColorStateList(states, intArrayOf(0x66FF4D6D, TRACK))
         sw.setOnCheckedChangeListener { _, on -> onChange(on) }
         row.addView(sw)
         return row

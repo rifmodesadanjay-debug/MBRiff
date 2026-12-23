@@ -27,6 +27,7 @@ class Element(
     var sx = RiffState.sens
     var sy = RiffState.sensY
     var ac = RiffState.accel
+    var walk = 45f   // jalan pelan, % jarak joystik
 
     fun label(): String = when (type) {
         ElType.JOY -> if (keys.all { it != 0 }) keys.joinToString("") { keyName(it).take(1) } else "Joystik"
@@ -38,7 +39,7 @@ class Element(
         .put("id", id).put("type", type)
         .put("x", x.toDouble()).put("y", y.toDouble()).put("r", r.toDouble())
         .put("sx", sx.toDouble()).put("sy", sy.toDouble()).put("ac", ac.toDouble())
-        .put("mode", mode).put("key", key).put("mouse", mouse)
+        .put("walk", walk.toDouble()).put("mode", mode).put("key", key).put("mouse", mouse)
         .put("keys", JSONArray(keys.toList()))
 
     companion object {
@@ -58,6 +59,7 @@ class Element(
             el.sx = o.optDouble("sx", el.sx.toDouble()).toFloat()
             el.sy = o.optDouble("sy", el.sy.toDouble()).toFloat()
             el.ac = o.optDouble("ac", el.ac.toDouble()).toFloat()
+            el.walk = o.optDouble("walk", 45.0).toFloat().coerceIn(10f, 100f)
             return el
         }
     }

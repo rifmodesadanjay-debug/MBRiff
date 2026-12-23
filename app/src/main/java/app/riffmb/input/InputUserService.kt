@@ -120,10 +120,12 @@ class InputUserService : IInput.Stub() {
         if (action == 2) pts.remove(slot)
     }
 
-    private fun inject(e: MotionEvent) {
+    private val injector by lazy {
         val c = try { Class.forName("android.hardware.input.InputManagerGlobal") }
             catch (x: ClassNotFoundException) { Class.forName("android.hardware.input.InputManager") }
-        val im = c.getDeclaredMethod("getInstance").invoke(null)
-        c.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType).invoke(im, e, 0)
+        c.getDeclaredMethod("getInstance").invoke(null) to
+            c.getMethod("injectInputEvent", InputEvent::class.java, Int::class.javaPrimitiveType)
     }
+
+    private fun inject(e: MotionEvent) { injector.second.invoke(injector.first, e, 0) }
 }

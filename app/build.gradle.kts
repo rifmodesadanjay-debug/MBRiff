@@ -11,8 +11,8 @@ android {
         applicationId = "app.riffmb"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "2.1"
+        versionCode = 14
+        versionName = "2.4"
     }
 
     signingConfigs {
